@@ -23129,8 +23129,12 @@ function renderRepPerdidas(){
 /* ══════════════════════════════════════════════════════════════════════════
    ENTRAR SIN CLAVE EN UN APARATO
 
-   Para que: el celular de Mateo. Abrir la app y estar adentro, sin escribir
-   la contrasena cada vez.
+   Para que: el celular de cualquiera de los usuarios (Mateo, Fabiana, el de
+   facturación, etc.). Abrir la app y estar adentro, sin escribir la
+   contrasena cada vez. Al principio esto era solo para el celular de Mateo
+   (de ahi el nombre de las variables) — se abrio para cualquier usuario el
+   27/11/26, cuando hizo falta configurarlo en el celular de Fabiana y no
+   habia forma de verlo estando logueada como ella.
 
    Por que no es Face ID. Se intento con Face ID de verdad (WebAuthn) y el
    iPhone no lo dejo: en iOS 26.2 Apple rompio la consulta que avisa si hay
@@ -23169,12 +23173,12 @@ function entradaDirectaGuardada(){
   try{ return JSON.parse(localStorage.getItem('rtz_entrada_directa') || 'null'); }catch(e){ return null; }
 }
 
-// Muestra el boton del menu solo para Mateo, y con el texto segun como este.
+// Muestra el boton del menu para cualquier usuario con sesion iniciada (antes era
+// solo para Mateo — ver nota de arriba, 27/11/26), con el texto segun como este.
 function refrescarFaceIdUI(){
   const btn = document.getElementById('btn-faceid-menu');
   if(!btn) return;
-  const esElDuenho = (typeof esMateo==='function') ? esMateo() : false;
-  if(!esElDuenho){ btn.style.display='none'; return; }
+  if(!sbSesion){ btn.style.display='none'; return; }
   btn.style.display = 'block';
   btn.textContent = entradaDirectaGuardada()
     ? 'Volver a pedirme la clave en este aparato'
