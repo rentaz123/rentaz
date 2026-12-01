@@ -12502,12 +12502,22 @@ function generarPDFDisponibilidadFlota(){
   // sobrevivía la primera, la otra desaparecía del todo. Se agrupa por tipo (modelo),
   // no por categoría/altura, para que cada marca tenga su propio renglón aunque
   // comparta altura con otra. (Mateo, 2/12/26: "no los veo a todos ahí".)
+  //
+  // Pero "tipo" tampoco alcanza para todos los casos: los autoelevadores de
+  // distintas marcas (Doosan, Caterpillar...) comparten el mismo tipo genérico
+  // "autoelevador" — agrupando por tipo, uno tapaba al otro igual que antes tapaba
+  // la altura. Se agrupa por el NOMBRE sin el "— #N" de la unidad, que es donde
+  // Mateo carga la marca real de cada equipo. Dos unidades del mismo modelo
+  // ("Genie GS-3246 — #1" y "— #2") siguen cayendo en una sola fila; dos marcas
+  // distintas ("Autoelevador Doosan" y "Autoelevador Caterpillar"), cada una en la
+  // suya. (Mateo, 2/12/26: "me falta ver un autoelevador Caterpillar".)
   equiposOrdenados().forEach(e=>{
     const m = equipoMeta(e);
-    const key = e.tipo;
+    const nombreLimpio = e.nombre.replace(/\s*—\s*#?\d+\s*$/,'').trim();
+    const key = nombreLimpio;
     if(vistos.has(key)) return;
     vistos.add(key);
-    filas.push({nombre: nombreConAlturaAclarada(e.nombre.replace(/\s*—\s*#?\d+\s*$/,'').trim(), m.categoria), meta:m});
+    filas.push({nombre: nombreConAlturaAclarada(nombreLimpio, m.categoria), meta:m});
   });
   const MESES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
   const ahora=new Date();
