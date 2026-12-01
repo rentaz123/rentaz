@@ -2,7 +2,14 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- viewport-fit=cover (Mateo, 2/12/26: la barra de arriba se veía superpuesta en el
+     iPhone): sin esto, un iPhone con notch/Dynamic Island no le avisa a la página
+     cuánto espacio ocupa la barra de estado — la app arranca a dibujar desde arriba
+     de todo y la barra de estado (negra, por apple-mobile-web-app-status-bar-style)
+     queda tapando el topbar en vez de empujarlo para abajo. El padding real que
+     compensa esto va en #topbar, con env(safe-area-inset-top). En Android esto no
+     existe (el navegador ya reserva su propio espacio solo), por eso ahí se veía bien. -->
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Rentaz S.A.</title>
 <style>
 :root {
@@ -179,6 +186,20 @@ h1,h2,h3,h4{font-weight:700;}
 .alm-bloque-medio{background:var(--bg3);color:var(--txt3);border:1px dashed var(--border2);font-weight:500;}
 .alm-bloque-medio:hover{opacity:1;background:var(--border);}
 #screen-calendario{max-width:none;overflow-x:hidden;}
+/* ── CALENDARIO EN EL CELULAR (Mateo, 2/12/26: "se ve feo, todo comprimido") ──
+   Las 7 columnas de la semana no se pueden sacar (es un mes), pero con el mismo
+   tamaño de letra y padding que en la PC, en una pantalla angosta cada celda
+   queda apretadísima y los bloques se ven amontonados. Acá todo se achica en
+   proporción — para el detalle completo ya está el toque sobre el número del
+   día (ver abrirDetalleDiaCal), así que el bloque chico solo necesita alcanzar
+   para identificar de un vistazo, no para leer todo. */
+@media(max-width:700px){
+  .alm-grid{gap:3px;}
+  .alm-dn{font-size:.68rem;padding:4px 0;}
+  .alm-cell{min-height:78px;padding:3px;border-radius:6px;}
+  .alm-num{font-size:.8rem;margin-bottom:2px;}
+  .alm-bloque{font-size:.62rem;padding:2px 4px;margin-top:2px;border-radius:4px;line-height:1.25;}
+}
 
 
 /* COTIZADOR */
@@ -411,6 +432,18 @@ body{background:var(--bg);}
 
 #topbar{background:var(--bg2);border-bottom:1px solid var(--border);}
 #topbar h1{font-weight:600;letter-spacing:-.015em;}
+/* ── BARRA DE ESTADO DEL IPHONE TAPANDO EL TOPBAR (Mateo, 2/12/26) ──────────
+   Con la app agregada a la pantalla de inicio (modo standalone) y la barra de
+   estado en negro (apple-mobile-web-app-status-bar-style), iOS no empuja el
+   contenido hacia abajo solo — superpone la hora/batería arriba de "Inicio" y
+   del semáforo "En vivo". env(safe-area-inset-top) es 0 en Android y en
+   cualquier navegador normal (por eso ahí se veía bien sin tocar nada); en el
+   iPhone standalone vale lo que ocupa la barra de estado/notch, así que este
+   padding solo aparece donde hace falta. Necesita el viewport-fit=cover del
+   <head> para que el navegador calcule bien ese valor. */
+#topbar{padding-top:calc(.8rem + env(safe-area-inset-top));}
+#sidebar .sb-logo{padding-top:calc(1.2rem + env(safe-area-inset-top));}
+#sidebar .sb-footer{padding-bottom:calc(1rem + env(safe-area-inset-bottom));}
 
 /* ── TARJETAS DE ESTADO: barrita de color al costado ──────────────────────*/
 .stat-card{
