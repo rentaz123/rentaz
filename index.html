@@ -7454,11 +7454,50 @@ async function ajustarNumeracionContratos(){
   }
   CONTRATO_CFG = {proximo:n, fijadoPor:nombreUsuarioActual(), fijadoEn:Date.now()};
   guardarContratoCfg();
-  // El contrato que está abierto todavía no se guardó: se le pone el número nuevo.
-  const c = CONTRATOS[contratoAlqId];
-  if(c && !c.numeroConfirmado) c.numero = nextContratoNumero();
+  // OJO: antes acá se le pegaba el número al contrato abierto en pantalla
+  // (c.numero = nextContratoNumero()), aunque todavía no se hubiera generado ni
+  // guardado nada. Eso volvía a cometer exactamente el bug que se corrigió en
+  // confirmarNumeroContrato: el número quedaba "gastado" en este contrato sin que
+  // el contador avanzara, y el siguiente contrato de verdad volvía a repetirlo o a
+  // desalinearse. Ahora NO se toca nada del contrato abierto — si todavía no tiene
+  // numero confirmado, con volver a pintar la pantalla (renderContratoCont) ya se ve
+  // la vista previa actualizada sola, sin persistir nada. (Mateo, 2/12/26.)
   if(document.getElementById('modal-contrato').style.display==='flex') renderContratoCont();
   alert(`Listo. El próximo contrato va a ser el ${n}.`);
+}
+/* ── LIBERAR NÚMEROS QUE QUEDARON PEGADOS SIN USO REAL ───────────────────────
+   Antes de la corrección de confirmarNumeroContrato, abrir un contrato para
+   mirarlo ya le dejaba un número pegado (ver nota ahí) — y esa misma
+   "Ajustar numeración" vieja hacía lo mismo. Esos números quedaron GUARDADOS en
+   CONTRATOS de antes, y bloquean con un choque falso cualquier intento de poner
+   el número real ("el 13033 ya figura en un contrato cargado") aunque ningún
+   cliente real lo haya visto nunca.
+
+   Un contrato se considera usado DE VERDAD solo si pasó por alguna de estas tres
+   cosas: se le guardó el checklist de salida, quedó numeroConfirmado, o se marcó
+   enviado al cliente. Lo que tiene un número pegado sin ninguna de esas tres
+   cosas, se lo saca — vuelve a mostrar la vista previa de siempre, sin ocupar
+   ningún número. (Mateo, 2/12/26, caso Zoomlion/Papel Técnica.) */
+function liberarNumerosContratoFantasma(){
+  const liberados = [];
+  Object.keys(CONTRATOS).forEach(id=>{
+    const c = CONTRATOS[id];
+    if(!c || !c.numero) return;
+    const usadoDeVerdad = !!c.numeroConfirmado || !!c.enviado || !!(c.checklistSalida && c.checklistSalida.guardadoEn);
+    if(usadoDeVerdad) return;
+    liberados.push({id, numero:c.numero});
+    c.numero = null;
+  });
+  if(liberados.length) guardarContratos();
+  return liberados;
+}
+async function limpiarNumerosFantasmaYAjustar(){
+  if(ROL_ACTUAL==='taller'){ alert('Esto lo hace la oficina.'); return; }
+  const liberados = liberarNumerosContratoFantasma();
+  alert(liberados.length
+    ? `Se liberaron ${liberados.length} número${liberados.length!==1?'s':''} que ningún contrato real había usado todavía:\n\n${liberados.map(l=>l.numero).join(', ')}\n\nAhora sí podés poner el número real con "Ajustar numeración".`
+    : 'No había ningún número pegado sin usar — no hizo falta liberar nada.');
+  if(document.getElementById('modal-contrato').style.display==='flex') renderContratoCont();
 }
 
 function guardarPagos(){
@@ -12449,8 +12488,14 @@ function renderEq(){
 function generarPDFDisponibilidadFlota(){
   const vistos = new Set();
   const filas = [];
+  // Antes se salteaba el equipo si estaba "fuera de servicio" (taller) — pero si
+  // TODAS las unidades de un modelo caían en taller justo en el momento de generar
+  // el PDF, ese modelo desaparecía entero de la lista. Esto es un catálogo de
+  // VARIEDAD (qué tipos de equipo tiene Rentaz, por modelo y altura), no el estado
+  // de disponibilidad de hoy — así que entra igual, esté o no en servicio ahora
+  // mismo. Sigue siendo una fila por modelo, nunca una por unidad física: no
+  // muestra cuántas hay de cada uno. (Mateo, 2/12/26.)
   equiposOrdenados().forEach(e=>{
-    if(e.estado==='taller') return; // no ofrecemos equipos fuera de servicio
     const m = equipoMeta(e);
     const key = grupoKey(m);
     if(vistos.has(key)) return;
@@ -13891,7 +13936,7 @@ function contratoInfoBlockHTML(a, c){
   let h=`<div style="margin-bottom:.7rem">
       <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">
         <label class="flabel">N° de contrato</label>
-        ${ROL_ACTUAL!=='taller'?`<a href="javascript:void(0)" onclick="ajustarNumeracionContratos()" style="font-size:.72rem;color:var(--verde);font-weight:700">Ajustar numeración</a>`:''}
+        ${ROL_ACTUAL!=='taller'?`<span><a href="javascript:void(0)" onclick="ajustarNumeracionContratos()" style="font-size:.72rem;color:var(--verde);font-weight:700">Ajustar numeración</a> · <a href="javascript:void(0)" onclick="limpiarNumerosFantasmaYAjustar()" style="font-size:.72rem;color:#8e24aa;font-weight:700">Liberar números sin usar</a></span>`:''}
       </div>
       <input type="text" id="ctr-numero" value="${c.numero || nextContratoNumero()}">
       ${!c.numero ? `<div style="font-size:.71rem;color:var(--txt3);margin-top:3px;line-height:1.4">Vista previa — todavía no se confirmó ningún número. Se fija recién al generar el PDF o guardar la salida.</div>` : ''}
