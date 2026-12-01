@@ -7410,6 +7410,31 @@ function avanzarNumeracionContratos(numeroUsado){
   CONTRATO_CFG.proximo = n + 1;
   guardarContratoCfg();
 }
+/* ── EL NÚMERO SE VUELVE REAL RECIÉN CUANDO SE USA DE VERDAD ─────────────────
+   Mateo, 1/12/26: "el número de contrato tiene que salir a la hora de confirmar
+   su salida" — no antes. Antes, con solo ABRIR el contrato de un alquiler (para
+   mirarlo, sin generar ni confirmar nada) ya se le comía un número de la fila a
+   ese alquiler (ver asegurarContrato) — así que varios contratos que nadie llegó
+   a usar quedaban con un número cada uno, "gastado" sin que ningún cliente lo
+   haya visto, y después "Ajustar numeración" chocaba con esos números fantasma
+   ("el 13033 ya figura en un contrato cargado") aunque nunca se hubiera
+   confirmado ni impreso nada con ese número.
+
+   Ahora: mientras no se generó el PDF ni se guardó el checklist de salida,
+   c.numero queda en null y en pantalla se ve solo una VISTA PREVIA (lo que
+   nextContratoNumero() diría ahora mismo, sin guardarlo en ningún lado). Recién
+   cuando se genera el PDF (generarPDFCompletoContrato/generarPDFChecklist) o se
+   guarda la salida (guardarChecklistContrato) el número se fija de verdad y el
+   contador avanza — ahí sí, abrir el contrato para mirarlo ya no cuesta nada. */
+function confirmarNumeroContrato(c){
+  if(c.numero) return c.numero; // ya se habia confirmado antes: no se vuelve a tocar
+  const numEl = document.getElementById('ctr-numero');
+  const elegido = (numEl && numEl.value.trim()) || nextContratoNumero();
+  c.numero = elegido;
+  avanzarNumeracionContratos(elegido);
+  guardarContratos();
+  return elegido;
+}
 // Solo oficina: si taller puede mover la numeración, se desordena la carpeta de
 // contratos y no hay forma de saber quién lo hizo.
 async function ajustarNumeracionContratos(){
@@ -13816,7 +13841,10 @@ let contratoAlqId=null;
 let contratoTab='info';
 
 function asegurarContrato(alqId){
-  if(!CONTRATOS[alqId]) CONTRATOS[alqId]={numero:nextContratoNumero(), checklistSalida:null, checklistEntrada:null, enviado:false};
+  // numero: null a propósito — recién se fija de verdad al generar el PDF o guardar
+  // la salida (ver confirmarNumeroContrato). Antes se asignaba acá mismo, con solo
+  // abrir el contrato para mirarlo, y eso "gastaba" números que nadie llegaba a usar.
+  if(!CONTRATOS[alqId]) CONTRATOS[alqId]={numero:null, checklistSalida:null, checklistEntrada:null, enviado:false};
   return CONTRATOS[alqId];
 }
 // Marca que ya se le mandó el contrato digital al cliente (WhatsApp, mail, etc.) — solo
@@ -13865,7 +13893,8 @@ function contratoInfoBlockHTML(a, c){
         <label class="flabel">N° de contrato</label>
         ${ROL_ACTUAL!=='taller'?`<a href="javascript:void(0)" onclick="ajustarNumeracionContratos()" style="font-size:.72rem;color:var(--verde);font-weight:700">Ajustar numeración</a>`:''}
       </div>
-      <input type="text" id="ctr-numero" value="${c.numero}">
+      <input type="text" id="ctr-numero" value="${c.numero || nextContratoNumero()}">
+      ${!c.numero ? `<div style="font-size:.71rem;color:var(--txt3);margin-top:3px;line-height:1.4">Vista previa — todavía no se confirmó ningún número. Se fija recién al generar el PDF o guardar la salida.</div>` : ''}
       ${CONTRATO_CFG && CONTRATO_CFG.proximo ? '' : `<div style="font-size:.71rem;color:#b57d10;margin-top:3px;line-height:1.4">Este número lo viene inventando la app. Cargá el real una vez con "Ajustar numeración" y después sigue sola.</div>`}
     </div>`;
   h+=`<div style="font-size:.85rem;color:var(--txt);line-height:1.9;background:var(--bg3);border-radius:8px;padding:.7rem .9rem;margin-bottom:1rem">
@@ -14224,6 +14253,10 @@ function demoMailSalidaCliente(){
 function generarPDFCompletoContrato(){
   const a=ALQUILERES.find(x=>x.id===contratoAlqId); if(!a) return;
   const c=asegurarContrato(contratoAlqId);
+  // Generar el PDF es "usarlo de verdad": acá es donde el número de vista previa se
+  // fija en serio y el contador avanza (ver confirmarNumeroContrato). Si ya estaba
+  // confirmado de antes, esto no hace nada.
+  confirmarNumeroContrato(c);
   const cl=CLIENTES.find(x=>x.id===a.clienteId);
   const hermanos=a.grupoId?ALQUILERES.filter(x=>x.grupoId===a.grupoId):[a];
   const fmtD=str=>{ if(!str) return '—'; const[y,m,d]=str.split('-');return`${d}/${m}/${y.slice(2)}`; };
@@ -14320,6 +14353,9 @@ function generarPDFCompletoContrato(){
 function generarPDFChecklist(tipo){
   const a=ALQUILERES.find(x=>x.id===contratoAlqId); if(!a) return;
   const c=asegurarContrato(contratoAlqId);
+  // Mismo criterio que el contrato completo: generar este PDF también "usa" el
+  // número de verdad si todavía era una vista previa (ver confirmarNumeroContrato).
+  confirmarNumeroContrato(c);
   const campo = tipo==='salida' ? 'checklistSalida' : 'checklistEntrada';
   const data=c[campo]; if(!data){ alert('Completá primero el checklist de '+tipo); return; }
   const fmtD=str=>{ if(!str) return '—'; const[y,m,d]=str.split('-');return`${d}/${m}/${y.slice(2)}`; };
