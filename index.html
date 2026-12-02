@@ -14415,6 +14415,22 @@ async function enviarMailClienteAutomatico(){
   // La etiqueta va ARRIBA de la foto, no abajo: así se entiende de qué parte del
   // equipo es antes de mirar la imagen (Mateo, 2/12/26, tras el primer mail real).
   const fotosHtml = fotos.map(f=>`<div style="display:inline-block;margin:4px;text-align:center;vertical-align:top"><div style="font-size:10.5px;font-weight:700;color:#57534e;margin-bottom:3px">${f.label}</div><img src="cid:${f.cid}" width="118" height="118" style="width:118px;height:118px;object-fit:cover;border-radius:6px;border:1px solid #ccc;display:block"></div>`).join('');
+  // El checklist de salida (cómo se revisó el equipo antes de salir) — Mateo,
+  // 2/12/26: que el cliente vea también esto, no solo las fotos. Las observaciones
+  // se destacan en naranja con la nota al lado; lo que está OK va en una sola línea
+  // discreta, para no hacer un mail kilométrico cuando la mayoría está bien.
+  const itemsData = c.checklistSalida.items || {};
+  const checklistHtml = CHECKLIST_ITEMS.map(it=>{
+    const val = itemsData[it.key] || {ok:true, nota:''};
+    return val.ok
+      ? `<div style="display:flex;justify-content:space-between;gap:10px;font-size:12px;padding:3px 0;color:#555">
+           <span>${it.label}</span><span style="font-weight:700;color:#3da820">OK</span>
+         </div>`
+      : `<div style="font-size:12px;padding:5px 8px;margin:3px 0;background:#fdf3e7;border-left:3px solid #e8972c;border-radius:4px">
+           <div style="display:flex;justify-content:space-between;gap:10px"><span style="color:#444;font-weight:700">${it.label}</span><span style="font-weight:700;color:#e8972c">Observación</span></div>
+           ${val.nota?`<div style="color:#7a5a2a;margin-top:2px">${String(val.nota).replace(/</g,'&lt;')}</div>`:''}
+         </div>`;
+  }).join('');
   const asunto = 'Tu equipo está en camino — Rentaz S.A.';
   const mailHtml = `<!DOCTYPE html><html><head><meta charset="UTF-8"></head>
   <body style="margin:0;padding:0;background:#efece6;font-family:Arial,sans-serif;">
@@ -14434,6 +14450,8 @@ async function enviarMailClienteAutomatico(){
           <div><b>Sale:</b> hoy, ${horaReal} hs</div>
         </div>
         ${fotos.length?`<div style="font-size:13px;font-weight:700;color:#57534e;margin-bottom:8px">Así sale el equipo (checklist de salida):</div><div style="margin-bottom:18px">${fotosHtml}</div>`:''}
+        <div style="font-size:13px;font-weight:700;color:#57534e;margin-bottom:4px">Revisión antes de salir:</div>
+        <div style="margin-bottom:18px">${checklistHtml}</div>
         <div style="text-align:center;font-size:15px;font-weight:700;color:#3da820;margin:22px 0 4px;padding-top:18px;border-top:1px solid #eee">Estamos para acompañarte en todos tus trabajos.</div>
       </div>
       <div style="text-align:center;font-size:10.5px;color:#999;padding:16px;background:#fafafa">Rentaz S.A. · Conscripto Zurbriggen 785, Rafaela, Santa Fe · Tel: 3492-693524</div>
