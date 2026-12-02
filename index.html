@@ -14419,23 +14419,36 @@ async function enviarMailClienteAutomatico(){
   // 2/12/26: que el cliente vea también esto, no solo las fotos. Las observaciones
   // se destacan en naranja con la nota al lado; lo que está OK va en una sola línea
   // discreta, para no hacer un mail kilométrico cuando la mayoría está bien.
+  // Nada de "flex" acá tampoco — mismo motivo que el logo: Gmail lo ignora. Cada
+  // renglón va con una tablita de 2 columnas (ancho 100%), que es lo único que
+  // todos los mails respetan igual para poner una cosa a la izquierda y otra a
+  // la derecha.
   const itemsData = c.checklistSalida.items || {};
   const checklistHtml = CHECKLIST_ITEMS.map(it=>{
     const val = itemsData[it.key] || {ok:true, nota:''};
     return val.ok
-      ? `<div style="display:flex;justify-content:space-between;gap:10px;font-size:12px;padding:3px 0;color:#555">
-           <span>${it.label}</span><span style="font-weight:700;color:#3da820">OK</span>
-         </div>`
-      : `<div style="font-size:12px;padding:5px 8px;margin:3px 0;background:#fdf3e7;border-left:3px solid #e8972c;border-radius:4px">
-           <div style="display:flex;justify-content:space-between;gap:10px"><span style="color:#444;font-weight:700">${it.label}</span><span style="font-weight:700;color:#e8972c">Observación</span></div>
-           ${val.nota?`<div style="color:#7a5a2a;margin-top:2px">${String(val.nota).replace(/</g,'&lt;')}</div>`:''}
-         </div>`;
+      ? `<table width="100%" cellpadding="0" cellspacing="0" style="font-size:12px;padding:3px 0;color:#555"><tr>
+           <td align="left">${it.label}</td><td align="right" style="font-weight:700;color:#3da820">OK</td>
+         </tr></table>`
+      : `<table width="100%" cellpadding="0" cellspacing="0" style="font-size:12px;background:#fdf3e7;border-left:3px solid #e8972c;border-radius:4px;margin:3px 0"><tr>
+           <td align="left" style="padding:5px 8px;color:#444;font-weight:700">${it.label}${val.nota?`<br><span style="color:#7a5a2a;font-weight:400">${String(val.nota).replace(/</g,'&lt;')}</span>`:''}</td>
+           <td align="right" valign="top" style="padding:5px 8px;font-weight:700;color:#e8972c;white-space:nowrap">Observación</td>
+         </tr></table>`;
   }).join('');
+  // Firma de quién lo mandó de verdad — Mateo, 2/12/26: "para que tenga
+  // credibilidad de que taller lo hizo". Taller comparte un solo usuario entre
+  // Alejandro y Alex (ver TALLER_PERSONAS/TALLER_RESPONSABLE); nombreUsuarioActual()
+  // ya devuelve cuál de los dos eligió al entrar. Acá solo se completa con el
+  // apellido para la firma — si lo manda otra persona (ej. Mateo probando), firma
+  // con su nombre tal cual, sin inventarle apellido.
+  const FIRMA_APELLIDO = {Alejandro:'Alejandro Ribodetti', Alex:'Alex Medina'};
+  const nombreQuienManda = nombreUsuarioActual();
+  const firmaNombre = FIRMA_APELLIDO[nombreQuienManda] || nombreQuienManda || 'Equipo Rentaz';
   const asunto = 'Tu equipo está en camino — Rentaz S.A.';
   const mailHtml = `<!DOCTYPE html><html><head><meta charset="UTF-8"></head>
   <body style="margin:0;padding:0;background:#efece6;font-family:Arial,sans-serif;">
     <div style="max-width:600px;margin:0 auto;background:#fff;border-radius:10px;overflow:hidden;">
-      <div style="display:flex;align-items:center;justify-content:center;padding:22px;background:#000;"><img src="${logoSrc}" height="150" style="display:block"></div>
+      <div style="padding:22px;background:#000;text-align:center;"><img src="${logoSrc}" height="150" style="display:block;margin:0 auto;border:0;outline:none"></div>
       <div style="background:linear-gradient(135deg,#2e3f52,#1a2b3c);padding:30px 20px;text-align:center;color:#fff;">
         <div style="font-size:50px;line-height:1">🚛</div>
         <div style="font-size:21px;font-weight:700;margin-top:10px;letter-spacing:.4px">TU MÁQUINA ESTÁ EN CAMINO</div>
@@ -14453,6 +14466,7 @@ async function enviarMailClienteAutomatico(){
         <div style="font-size:13px;font-weight:700;color:#57534e;margin-bottom:4px">Revisión antes de salir:</div>
         <div style="margin-bottom:18px">${checklistHtml}</div>
         <div style="text-align:center;font-size:15px;font-weight:700;color:#3da820;margin:22px 0 4px;padding-top:18px;border-top:1px solid #eee">Estamos para acompañarte en todos tus trabajos.</div>
+        <div style="text-align:center;font-size:12.5px;color:#666;margin-top:16px">— ${firmaNombre}<br><span style="font-size:10.5px;color:#999">Taller · Rentaz S.A.</span></div>
       </div>
       <div style="text-align:center;font-size:10.5px;color:#999;padding:16px;background:#fafafa">Rentaz S.A. · Conscripto Zurbriggen 785, Rafaela, Santa Fe · Tel: 3492-693524</div>
     </div>
@@ -14498,8 +14512,8 @@ function demoMailSalidaCliente(){
     *{box-sizing:border-box;}
     body{font-family:Arial,sans-serif;background:#efece6;margin:0;padding:28px 0;}
     .mail{max-width:600px;margin:0 auto;background:#fff;border-radius:10px;overflow:hidden;box-shadow:0 2px 14px rgba(0,0,0,.12);}
-    .hdr-top{display:flex;align-items:center;justify-content:center;padding:22px;background:#000;}
-    .hdr-top img{height:150px;display:block}
+    .hdr-top{padding:22px;background:#000;text-align:center;}
+    .hdr-top img{height:150px;display:block;margin:0 auto;border:0}
     .truck-banner{background:linear-gradient(135deg,#2e3f52,#1a2b3c);padding:30px 20px;text-align:center;color:#fff;}
     .truck-emoji{font-size:50px;line-height:1}
     .truck-titulo{font-size:21px;font-weight:700;margin-top:10px;letter-spacing:.4px}
