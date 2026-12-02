@@ -444,6 +444,25 @@ body{background:var(--bg);}
 #topbar{padding-top:calc(.8rem + env(safe-area-inset-top));}
 #sidebar .sb-logo{padding-top:calc(1.2rem + env(safe-area-inset-top));}
 #sidebar .sb-footer{padding-bottom:calc(1rem + env(safe-area-inset-bottom));}
+/* ── TÍTULO Y "EN VIVO" PISÁNDOSE EN EL CELULAR (Mateo, 2/12/26, segunda vuelta:
+   la barra de arriba ya no tapa el topbar, pero adentro del topbar el título
+   ("Calendario", "Inicio", etc.) y el semáforo de "En vivo" se amontonan y
+   terminan superpuestos) ──────────────────────────────────────────────────
+   El título tiene flex:1 y min-width:0 (para poder achicarse), pero sin
+   overflow:hidden el texto que no entra se desborda VISUALMENTE en vez de
+   cortarse prolijo — y ahí es donde se mete encima de "En vivo". Esto lo
+   corta con puntos suspensivos en vez de desbordar, pase lo que pase con el
+   ancho de pantalla. */
+#topbar h1{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
+/* Y en el celular, directamente no hay lugar para un título + "En vivo" +
+   el cartel de "Taller: hasta N días" + los tres puntitos, todo en un renglón.
+   Se achica: el puntito de color queda (para saber de un vistazo si hay
+   conexión), pero el texto "En vivo"/"Conectando…"/"Sin conexión" se oculta
+   — el detalle completo sigue estando con solo tocarlo (mostrarDetalleConexion). */
+@media(max-width:700px){
+  #estado-vivo span:last-child{display:none;}
+  #estado-vivo{gap:0;}
+}
 
 /* ── TARJETAS DE ESTADO: barrita de color al costado ──────────────────────*/
 .stat-card{
@@ -4270,7 +4289,10 @@ function renderNoCerrados(){
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:.5rem;flex-wrap:wrap">
         <span style="font-size:.74rem;color:var(--txt3)">Cotizada el ${fmtFH(cotizCreadaEn(p))} · archivada el ${fmtFH(p.segArchivadaEn)}${p.segCerradaPor?' por '+p.segCerradaPor:''}</span>
-        <button onclick="cotizVolverASeguir(${p.id})" class="btn-lim" style="padding:4px 10px;font-size:.73rem">Volver a seguirla</button>
+        <span style="display:flex;gap:6px">
+          <button onclick="cotizVolverASeguir(${p.id})" class="btn-lim" style="padding:4px 10px;font-size:.73rem">Volver a seguirla</button>
+          ${esMateo()?`<button onclick="eliminarPresupuesto(${p.id})" class="btn-lim" style="padding:4px 10px;font-size:.73rem;color:var(--rojo);border-color:var(--rojo)" title="Borrarla del todo (prueba o carga equivocada)">Eliminar</button>`:''}
+        </span>
       </div>
     </div>`;
 
@@ -6096,6 +6118,7 @@ async function eliminarSolicitudEspera(id){
   if(s) marcarAccionUndo(`Eliminar solicitud en espera de "${s.cliente}" — ${s.tipoNombre}`, 'alquileres');
   guardarSolicitudesEspera();
   if(typeof renderSolicitudesEspera==='function') renderSolicitudesEspera();
+  if(typeof renderReportes==='function') renderReportes();
 }
 // Cuando una solicitud en espera ya se puede cubrir, abre "Nuevo alquiler" con el cliente
 // y un equipo libre de ese mismo tipo ya precargados — así, si hay varios clientes
@@ -14088,11 +14111,14 @@ function renderContratoChecklist(tipo){
     // las adjunta a mano desde ahí mismo (un mailto NO puede traerlas solo, es una
     // restricción del navegador). Así las fotos nunca tocan la app ni ocupan espacio acá.
     h+=`<button onclick="enviarFotosMailCliente()" class="btn-cop" style="width:100%;margin-bottom:.5rem;background:#2e8018">📧 Enviar mail al cliente (adjuntás las fotos ahí)</button>`;
+    // ENVÍO AUTOMÁTICO DE VERDAD (Mateo, 2/12/26): con diseño y las fotos del checklist
+    // ya puestas solas — necesita la función de Supabase configurada (ver carpeta
+    // "supabase"). Mientras no esté configurada, el botón de arriba sigue sirviendo
+    // como respaldo — avisa el error en vez de fallar en silencio.
+    h+=`<button onclick="enviarMailClienteAutomatico()" class="btn-nuevo" style="width:100%;margin-bottom:.5rem;background:#8e24aa">📤 Enviar mail con fotos y diseño (automático)</button>`;
     // DEMO para discutir con Mateo (26/11/26): vista previa nada más, no manda nada ni
-    // adjunta fotos reales — es para mostrar el diseño del mail con membrete, si más
-    // adelante se arma el envío de verdad con ese diseño (necesita un servicio de mail
-    // aparte, eso se habla cuando llegue el momento).
-    h+=`<button onclick="demoMailSalidaCliente()" class="btn-lim" style="width:100%;margin-bottom:.5rem;color:#8e24aa;border-color:#8e24aa">🔎 DEMO: cómo se vería con diseño (a futuro)</button>`;
+    // adjunta fotos reales — queda como referencia del diseño original.
+    h+=`<button onclick="demoMailSalidaCliente()" class="btn-lim" style="width:100%;margin-bottom:.5rem;color:#8e24aa;border-color:#8e24aa">🔎 Ver vista previa del diseño (sin mandar nada)</button>`;
   } else {
     h+=`<button onclick="generarPDFChecklist('${tipo}')" class="btn-cop" style="width:100%;margin-bottom:.5rem">Generar PDF de ${tipo}</button>`;
   }
@@ -14284,6 +14310,114 @@ function enviarFotosMailCliente(){
   // pantalla queda atrás y taller se puede olvidar de volver a leer nada.
   alert('Se va a abrir tu app de mail con el destinatario y el texto ya cargados.\n\nAntes de mandarlo: tocá el clip de "adjuntar" y agregá ahí las fotos que sacaste del equipo con la cámara.');
   window.location.href = mailtoUrl;
+}
+/* ═══════════════════════════════════════════════════════════════════════════
+   ENVÍO AUTOMÁTICO, DE VERDAD, CON LAS FOTOS DEL CHECKLIST (Mateo, 2/12/26)
+
+   Esto ya no es una demo: manda el mail de verdad, con las fotos que taller ya
+   sacó al completar el checklist de salida (fotosGenerales/fotosExtra — las
+   mismas que se usan en "Generar PDF de salida", no hace falta sacarlas de
+   nuevo ni adjuntarlas a mano). Para que esto funcione hace falta una función
+   en Supabase que mande el mail por SMTP con la cuenta de taller — eso vive
+   en el archivo aparte (ver carpeta "supabase") y hay que configurarlo una
+   sola vez. Si todavía no está configurado, esta función va a avisar el
+   error tal cual lo devuelva Supabase, no va a fallar en silencio.
+
+   Las fotos van como ADJUNTOS reales (no como texto en el cuerpo) y además
+   referenciadas adentro del HTML con cid: para que, en los mails que lo
+   soportan (Gmail, Outlook, la mayoría), se vean la miniatura dentro del
+   cuerpo del mail — no solo como archivo suelto al final. */
+function fotosChecklistParaAdjuntar(c){
+  const data = c && c.checklistSalida;
+  if(!data) return [];
+  const fotos = [];
+  let i = 0;
+  FOTO_SLOTS.forEach(s=>{
+    const url = (data.fotosGenerales||{})[s.key];
+    if(!url) return;
+    const m = /^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/.exec(url);
+    if(!m) return;
+    i++;
+    fotos.push({filename:`foto-${i}-${s.key}.jpg`, contentBase64:m[2], contentType:m[1], cid:`foto${i}`, label:s.label});
+  });
+  (data.fotosExtra||[]).forEach(f=>{
+    const m = /^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/.exec(f.url||'');
+    if(!m) return;
+    i++;
+    fotos.push({filename:`foto-${i}-extra.jpg`, contentBase64:m[2], contentType:m[1], cid:`foto${i}`, label:'Foto'});
+  });
+  return fotos;
+}
+async function enviarMailClienteAutomatico(){
+  const a=ALQUILERES.find(x=>x.id===contratoAlqId); if(!a) return;
+  const cl=CLIENTES.find(x=>x.id===a.clienteId);
+  if(!cl || !cl.email){
+    alert(`"${a.cliente}" no tiene un email cargado todavía.\n\nAgregalo en la ficha del cliente (pantalla Clientes) y volvé a intentar.`);
+    return;
+  }
+  const c = asegurarContrato(contratoAlqId);
+  if(!c.checklistSalida){
+    alert('Todavía no se completó el checklist de salida — hace falta para sacar las fotos.');
+    return;
+  }
+  const fotos = fotosChecklistParaAdjuntar(c);
+  if(!fotos.length){
+    if(!(await confirmSiNo('El checklist de salida no tiene ninguna foto cargada todavía.\n\n¿Mandar el mail igual, sin fotos?', {si:'Mandar sin fotos', no:'Cancelar'}))) return;
+  }
+  const fmtD=str=>{ if(!str) return '—'; const[y,m,d]=String(str).split('-');return`${d}/${m}/${y.slice(2)}`; };
+  const logo=LOGO_B64;
+  const horaReal = (new Date()).toTimeString().slice(0,5);
+  const fotosHtml = fotos.map(f=>`<div style="display:inline-block;margin:4px;text-align:center"><img src="cid:${f.cid}" width="118" height="118" style="width:118px;height:118px;object-fit:cover;border-radius:6px;border:1px solid #ccc;display:block"><div style="font-size:10px;color:#9a938a;margin-top:2px">${f.label}</div></div>`).join('');
+  const asunto = 'Tu equipo está en camino — Rentaz S.A.';
+  const mailHtml = `<!DOCTYPE html><html><head><meta charset="UTF-8"></head>
+  <body style="margin:0;padding:0;background:#efece6;font-family:Arial,sans-serif;">
+    <div style="max-width:600px;margin:0 auto;background:#fff;border-radius:10px;overflow:hidden;">
+      <div style="display:flex;align-items:center;padding:16px 22px;background:#000;"><img src="${logo}" height="36"></div>
+      <div style="background:linear-gradient(135deg,#2e3f52,#1a2b3c);padding:30px 20px;text-align:center;color:#fff;">
+        <div style="font-size:50px;line-height:1">🚛</div>
+        <div style="font-size:21px;font-weight:700;margin-top:10px;letter-spacing:.4px">TU MÁQUINA ESTÁ EN CAMINO</div>
+      </div>
+      <div style="padding:26px 28px 10px;">
+        <p style="font-size:14px;margin:0">Hola <b>${cl.nombre}</b>,</p>
+        <p style="font-size:14px;margin:8px 0 0">Te compartimos los datos de tu equipo y cómo sale del depósito:</p>
+        <div style="background:#f7f6f3;border-radius:8px;padding:14px 18px;margin:16px 0 20px;font-size:13.5px;line-height:1.9;color:#333">
+          <div><b>Equipo:</b> ${a.equipoNombre}</div>
+          <div><b>Período:</b> ${fmtD(a.inicio)} al ${fmtD(a.retiradoAnticipado||a.fechaRetiro||a.fin)}</div>
+          <div><b>Destino:</b> ${a.localidad||'—'}</div>
+          <div><b>Sale:</b> hoy, ${horaReal} hs</div>
+        </div>
+        ${fotos.length?`<div style="font-size:13px;font-weight:700;color:#57534e;margin-bottom:8px">Así sale el equipo (checklist de salida):</div><div style="margin-bottom:18px">${fotosHtml}</div>`:''}
+        <div style="text-align:center;font-size:15px;font-weight:700;color:#3da820;margin:22px 0 4px;padding-top:18px;border-top:1px solid #eee">Estamos para acompañarte en todos tus trabajos.</div>
+      </div>
+      <div style="text-align:center;font-size:10.5px;color:#999;padding:16px;background:#fafafa">Rentaz S.A. · Conscripto Zurbriggen 785, Rafaela, Santa Fe · Tel: 3492-693524</div>
+    </div>
+  </body></html>`;
+
+  const btn = document.activeElement;
+  const textoOriginal = btn && btn.tagName==='BUTTON' ? btn.textContent : null;
+  if(btn && btn.tagName==='BUTTON'){ btn.disabled=true; btn.textContent='Enviando...'; }
+  try{
+    const resp = await fetch(`${SB_URL}/functions/v1/enviar-mail-cliente`, {
+      method:'POST',
+      headers:{'Content-Type':'application/json', 'Authorization':'Bearer '+SB_KEY, 'apikey':SB_KEY},
+      body: JSON.stringify({
+        to: cl.email,
+        subject: asunto,
+        html: mailHtml,
+        attachments: fotos.map(f=>({filename:f.filename, contentBase64:f.contentBase64, contentType:f.contentType, cid:f.cid}))
+      })
+    });
+    const out = await resp.json().catch(()=>({}));
+    if(!resp.ok || out.error){
+      alert('No se pudo mandar el mail.\n\n' + (out.error || `Error del servidor (${resp.status})`) + '\n\nSi todavía no configuraste el envío por Supabase, usá "Enviar mail al cliente" (el manual) mientras tanto.');
+      return;
+    }
+    alert(`Listo. El mail con ${fotos.length} foto${fotos.length!==1?'s':''} se mandó a ${cl.email}.`);
+  }catch(e){
+    alert('No se pudo conectar con el servicio de envío.\n\n' + e.message + '\n\nUsá "Enviar mail al cliente" (el manual) mientras tanto.');
+  }finally{
+    if(btn && btn.tagName==='BUTTON'){ btn.disabled=false; btn.textContent=textoOriginal; }
+  }
 }
 function demoMailSalidaCliente(){
   const a=ALQUILERES.find(x=>x.id===contratoAlqId); if(!a) return;
@@ -15356,6 +15490,8 @@ async function eliminarPresupuesto(id){
   sincronizarFirebase();
   renderDashboard();
   if(document.getElementById('modal-historial-presup').style.display==='flex') renderHistorialPresupuestos(document.getElementById('hist-presup-buscar').value);
+  if(pantallaActualNombre==='nocerrados') renderNoCerrados();
+  if(typeof renderSeguimientoCotiz==='function') renderSeguimientoCotiz();
 }
 function convertirEnAlquiler(cotGuardada, presupId){
   const c = cotGuardada || window._cot; if(!c){ alert('Completá primero el cotizador'); return; }
@@ -23244,6 +23380,7 @@ function renderRepPerdidas(){
           <div style="display:flex;justify-content:space-between;align-items:center">
             <div><div style="font-size:.84rem;font-weight:700;color:var(--txt)">${tiposDeSolicitud(s).map(t=>t.tipoNombre).join(' / ')}</div>
             <div style="font-size:.76rem;color:var(--txt2);margin-top:1px">${s.cliente}${s.localidad?' · '+s.localidad:''}</div></div>
+            ${ROL_ACTUAL!=='taller'?`<button onclick="eliminarSolicitudEspera(${s.id})" style="background:none;border:none;color:var(--txt3);cursor:pointer;font-size:.9rem;padding:2px 4px" title="Eliminar (no contar esta)">✕</button>`:''}
           </div>
           <div style="font-size:.73rem;color:var(--txt2);margin-top:3px">Pedida ${fmtD(s.fecha)}${s.dias?' · '+s.dias+' día'+(s.dias!==1?'s':''):''} · Perdida ${s.perdidaEn?new Date(s.perdidaEn).toLocaleDateString('es-AR'):''}${s.motivoPerdida?' · '+s.motivoPerdida:''}</div>
         </div>`).join('')}
