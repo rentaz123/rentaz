@@ -2754,7 +2754,7 @@ Presupuesto v&aacute;lido por 15 d&iacute;as, sujeto a disponibilidad de equipos
   <div id="modal-nocerro" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:420;align-items:center;justify-content:center;">
     <div style="background:var(--bg2);border:1px solid var(--border2);border-radius:14px;padding:1.4rem;width:430px;max-width:92vw;max-height:90vh;overflow-y:auto;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.3rem;">
-        <div style="font-size:1rem;font-weight:700;color:var(--txt);">&iquest;Por qu&eacute; no cerr&oacute;?</div>
+        <div id="nocerro-titulo" style="font-size:1rem;font-weight:700;color:var(--txt);">&iquest;Por qu&eacute; no cerr&oacute;?</div>
         <button onclick="cerrarModalNoCerro()" style="background:none;border:none;color:var(--txt2);cursor:pointer;font-size:1.1rem">&#10005;</button>
       </div>
       <div id="nocerro-quien" style="font-size:.8rem;color:var(--txt2);margin-bottom:1rem"></div>
@@ -2766,9 +2766,9 @@ Presupuesto v&aacute;lido por 15 d&iacute;as, sujeto a disponibilidad de equipos
         <label class="flabel">Detalle (opcional)</label>
         <textarea id="nocerro-detalle" rows="3" placeholder="Lo que te dijo el cliente"></textarea>
       </div>
-      <div style="font-size:.73rem;color:var(--txt3);line-height:1.45;margin-bottom:.9rem">No se borra nada: la cotizaci&oacute;n pasa a <b>Alquileres no cerrados</b> y desde ah&iacute; la pod&eacute;s volver a seguir cuando quieras.</div>
+      <div id="nocerro-nota" style="font-size:.73rem;color:var(--txt3);line-height:1.45;margin-bottom:.9rem">No se borra nada: la cotizaci&oacute;n pasa a <b>Alquileres no cerrados</b> y desde ah&iacute; la pod&eacute;s volver a seguir cuando quieras.</div>
       <div style="display:flex;gap:8px">
-        <button onclick="guardarNoCerro()" class="btn-nuevo" style="flex:1;padding:.7rem">Archivar</button>
+        <button id="nocerro-btn-guardar" onclick="guardarNoCerro()" class="btn-nuevo" style="flex:1;padding:.7rem">Archivar</button>
         <button onclick="cerrarModalNoCerro()" class="btn-lim" style="flex:1;padding:8px">Cancelar</button>
       </div>
     </div>
@@ -4145,8 +4145,14 @@ const MOTIVOS_NO_CERRO = [
 // Guarda siempre una lista: desde la tarjeta viene una sola, desde los tildes vienen
 // varias, y el resto del circuito es exactamente el mismo.
 let noCerroIds = [];
+// Si está cargado, el modal está en modo EDICIÓN (corregir el motivo de una ya
+// archivada) en vez de modo ARCHIVAR (pasarla de "para seguir" a "no cerrada" por
+// primera vez). Mismo modal, mismos campos — cambia solo qué hace "Guardar" y qué
+// NO se toca (la fecha y quién la archivó originalmente quedan igual).
+let noCerroEditandoId = null;
 
 function abrirModalNoCerro(idOIds){
+  noCerroEditandoId = null;
   const ids = Array.isArray(idOIds) ? idOIds : [idOIds];
   const presups = ids.map(id=>(PRESUPUESTOS||[]).find(x=>x.id===id)).filter(Boolean);
   if(!presups.length) return;
@@ -4156,20 +4162,53 @@ function abrirModalNoCerro(idOIds){
     : `<b>${presups.length} cotizaciones</b> · ${fmt(presups.reduce((s,p)=>s+(Number(p.total)||0),0))}<br>` +
       presups.slice(0,6).map(p=>p.clienteNombre||'(sin cliente)').join(' · ') +
       (presups.length>6 ? ` …y ${presups.length-6} más` : '');
+  document.getElementById('nocerro-titulo').textContent = '¿Por qué no cerró?';
   document.getElementById('nocerro-quien').innerHTML = cabecera;
   const sel=document.getElementById('nocerro-motivo');
   sel.innerHTML = MOTIVOS_NO_CERRO.map(m=>`<option value="${m}">${m}</option>`).join('');
   sel.value = MOTIVOS_NO_CERRO[0];
   document.getElementById('nocerro-detalle').value='';
+  document.getElementById('nocerro-nota').innerHTML = 'No se borra nada: la cotización pasa a <b>Alquileres no cerrados</b> y desde ahí la podés volver a seguir cuando quieras.';
+  document.getElementById('nocerro-btn-guardar').textContent = 'Archivar';
+  document.getElementById('modal-nocerro').style.display='flex';
+}
+// Corregir el motivo de una cotización que YA está en "Alquileres no cerrados" —
+// para cuando se cargó mal o hace falta aclarar mejor por qué el cliente no eligió
+// a Rentaz. No reabre la cotización ni cambia la fecha en que se archivó.
+function editarMotivoNoCerro(id){
+  const p=(PRESUPUESTOS||[]).find(x=>x.id===id); if(!p) return;
+  noCerroEditandoId = id;
+  noCerroIds = [id];
+  document.getElementById('nocerro-titulo').textContent = 'Corregir el motivo';
+  document.getElementById('nocerro-quien').innerHTML = `<b>${p.clienteNombre||'(sin cliente)'}</b> · ${p.equipo||''} · ${fmt(p.total)}`;
+  const sel=document.getElementById('nocerro-motivo');
+  sel.innerHTML = MOTIVOS_NO_CERRO.map(m=>`<option value="${m}">${m}</option>`).join('');
+  sel.value = MOTIVOS_NO_CERRO.includes(p.segMotivo) ? p.segMotivo : MOTIVOS_NO_CERRO[0];
+  document.getElementById('nocerro-detalle').value = p.segMotivoDetalle||'';
+  document.getElementById('nocerro-nota').textContent = 'Esto solo corrige el motivo. No cambia la fecha en que se había archivado.';
+  document.getElementById('nocerro-btn-guardar').textContent = 'Guardar corrección';
   document.getElementById('modal-nocerro').style.display='flex';
 }
 function cerrarModalNoCerro(){
   document.getElementById('modal-nocerro').style.display='none';
   noCerroIds=[];
+  noCerroEditandoId=null;
 }
 function guardarNoCerro(){
   const motivo = document.getElementById('nocerro-motivo').value;
   const detalle = document.getElementById('nocerro-detalle').value.trim();
+  // Modo corregir: solo se toca el motivo/detalle de la que ya estaba archivada —
+  // la fecha de archivo y quién la cerró originalmente quedan como estaban.
+  if(noCerroEditandoId){
+    const p=(PRESUPUESTOS||[]).find(x=>x.id===noCerroEditandoId);
+    cerrarModalNoCerro();
+    if(!p) return;
+    p.segMotivo = motivo;
+    p.segMotivoDetalle = detalle;
+    guardarSeguimientoCotiz(`Corregir el motivo de no cierre de ${p.clienteNombre||'(sin cliente)'}`);
+    if(pantallaActualNombre==='nocerrados') renderNoCerrados();
+    return;
+  }
   const ahora = Date.now();
   const quien = nombreUsuarioActual();
   const tocadas = [];
@@ -4290,6 +4329,7 @@ function renderNoCerrados(){
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:.5rem;flex-wrap:wrap">
         <span style="font-size:.74rem;color:var(--txt3)">Cotizada el ${fmtFH(cotizCreadaEn(p))} · archivada el ${fmtFH(p.segArchivadaEn)}${p.segCerradaPor?' por '+p.segCerradaPor:''}</span>
         <span style="display:flex;gap:6px">
+          <button onclick="editarMotivoNoCerro(${p.id})" class="btn-lim" style="padding:4px 10px;font-size:.73rem" title="Corregir el motivo">Editar</button>
           <button onclick="cotizVolverASeguir(${p.id})" class="btn-lim" style="padding:4px 10px;font-size:.73rem">Volver a seguirla</button>
           ${esMateo()?`<button onclick="eliminarPresupuesto(${p.id})" class="btn-lim" style="padding:4px 10px;font-size:.73rem;color:var(--rojo);border-color:var(--rojo)" title="Borrarla del todo (prueba o carga equivocada)">Eliminar</button>`:''}
         </span>
@@ -4734,6 +4774,8 @@ function cotizTarjeta(p, urgente){
                 style="${btn};background:none;border:1px solid var(--verde);color:var(--verde)">Ya lo cargué</button>
         <button onclick="cotizRegistrarContacto(${p.id})" style="${btn};background:none;border:1px solid var(--border2);color:var(--txt)">Lo sigue viendo · +${DIAS_RECORDAR_COTIZ} días</button>
         <button onclick="abrirModalNoCerro(${p.id})" style="${btn};background:none;border:1px solid var(--border2);color:var(--txt2)">No cerró</button>
+        ${esMateo()?`<button onclick="eliminarPresupuesto(${p.id})" title="Para presupuestos que no son una cotización real (ej: se usó solo para que el cliente arme la OC). Se borra del todo, no cuenta como perdida ni como ganada."
+                style="${btn};background:none;border:1px solid var(--rojo);color:var(--rojo)">Eliminar</button>`:''}
       </div>
     </div>
   </div>`;
