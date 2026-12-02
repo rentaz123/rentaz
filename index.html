@@ -14149,19 +14149,15 @@ function renderContratoChecklist(tipo){
   // mandó el contrato al cliente sí queda solo para oficina.
   if(tipo==='salida'){
     h+=`<button onclick="generarPDFCompletoContrato()" class="btn-cop" style="width:100%;margin-bottom:.5rem">Generar / Imprimir contrato</button>`;
-    // ENVÍO REAL (Mateo, 26/11/26): abre la app de mail del celular con el cliente y el
-    // texto ya cargados — las fotos las saca taller con la cámara común del teléfono y
-    // las adjunta a mano desde ahí mismo (un mailto NO puede traerlas solo, es una
-    // restricción del navegador). Así las fotos nunca tocan la app ni ocupan espacio acá.
-    h+=`<button onclick="enviarFotosMailCliente()" class="btn-cop" style="width:100%;margin-bottom:.5rem;background:#2e8018">📧 Enviar mail al cliente (adjuntás las fotos ahí)</button>`;
-    // ENVÍO AUTOMÁTICO DE VERDAD (Mateo, 2/12/26): con diseño y las fotos del checklist
-    // ya puestas solas — necesita la función de Supabase configurada (ver carpeta
-    // "supabase"). Mientras no esté configurada, el botón de arriba sigue sirviendo
-    // como respaldo — avisa el error en vez de fallar en silencio.
-    h+=`<button onclick="enviarMailClienteAutomatico()" class="btn-nuevo" style="width:100%;margin-bottom:.5rem;background:#8e24aa">📤 Enviar mail con fotos y diseño (automático)</button>`;
-    // DEMO para discutir con Mateo (26/11/26): vista previa nada más, no manda nada ni
-    // adjunta fotos reales — queda como referencia del diseño original.
-    h+=`<button onclick="demoMailSalidaCliente()" class="btn-lim" style="width:100%;margin-bottom:.5rem;color:#8e24aa;border-color:#8e24aa">🔎 Ver vista previa del diseño (sin mandar nada)</button>`;
+    // UN SOLO BOTÓN (Mateo, 2/12/26): "quiero que quede un solo mecanismo lo más
+    // práctico y automático posible". Antes había 3 botones acá (el manual con
+    // mailto, el automático, y una demo) — probado ya el automático y funcionando
+    // bien, se sacan los otros dos para no confundir a taller. Taller saca las
+    // fotos del checklist de arriba y, al terminar, toca este único botón: manda
+    // el mail con diseño y las fotos ya puestas solas, sin tocar nada más.
+    // (enviarFotosMailCliente/demoMailSalidaCliente quedan en el código por si algún
+    // día hace falta un respaldo manual, pero no se muestran más acá.)
+    h+=`<button onclick="enviarMailClienteAutomatico()" class="btn-nuevo" style="width:100%;margin-bottom:.5rem;background:#2e8018">📧 Enviar mail al cliente (con fotos y diseño)</button>`;
   } else {
     h+=`<button onclick="generarPDFChecklist('${tipo}')" class="btn-cop" style="width:100%;margin-bottom:.5rem">Generar PDF de ${tipo}</button>`;
   }
@@ -14410,12 +14406,14 @@ async function enviarMailClienteAutomatico(){
   const fmtD=str=>{ if(!str) return '—'; const[y,m,d]=String(str).split('-');return`${d}/${m}/${y.slice(2)}`; };
   const logo=LOGO_B64;
   const horaReal = (new Date()).toTimeString().slice(0,5);
-  const fotosHtml = fotos.map(f=>`<div style="display:inline-block;margin:4px;text-align:center"><img src="cid:${f.cid}" width="118" height="118" style="width:118px;height:118px;object-fit:cover;border-radius:6px;border:1px solid #ccc;display:block"><div style="font-size:10px;color:#9a938a;margin-top:2px">${f.label}</div></div>`).join('');
+  // La etiqueta va ARRIBA de la foto, no abajo: así se entiende de qué parte del
+  // equipo es antes de mirar la imagen (Mateo, 2/12/26, tras el primer mail real).
+  const fotosHtml = fotos.map(f=>`<div style="display:inline-block;margin:4px;text-align:center;vertical-align:top"><div style="font-size:10.5px;font-weight:700;color:#57534e;margin-bottom:3px">${f.label}</div><img src="cid:${f.cid}" width="118" height="118" style="width:118px;height:118px;object-fit:cover;border-radius:6px;border:1px solid #ccc;display:block"></div>`).join('');
   const asunto = 'Tu equipo está en camino — Rentaz S.A.';
   const mailHtml = `<!DOCTYPE html><html><head><meta charset="UTF-8"></head>
   <body style="margin:0;padding:0;background:#efece6;font-family:Arial,sans-serif;">
     <div style="max-width:600px;margin:0 auto;background:#fff;border-radius:10px;overflow:hidden;">
-      <div style="display:flex;align-items:center;padding:16px 22px;background:#000;"><img src="${logo}" height="36"></div>
+      <div style="display:flex;align-items:center;justify-content:center;padding:22px;background:#000;"><img src="${logo}" height="150" style="display:block"></div>
       <div style="background:linear-gradient(135deg,#2e3f52,#1a2b3c);padding:30px 20px;text-align:center;color:#fff;">
         <div style="font-size:50px;line-height:1">🚛</div>
         <div style="font-size:21px;font-weight:700;margin-top:10px;letter-spacing:.4px">TU MÁQUINA ESTÁ EN CAMINO</div>
@@ -14473,8 +14471,8 @@ function demoMailSalidaCliente(){
     *{box-sizing:border-box;}
     body{font-family:Arial,sans-serif;background:#efece6;margin:0;padding:28px 0;}
     .mail{max-width:600px;margin:0 auto;background:#fff;border-radius:10px;overflow:hidden;box-shadow:0 2px 14px rgba(0,0,0,.12);}
-    .hdr-top{display:flex;align-items:center;padding:16px 22px;background:#000;}
-    .hdr-top img{height:36px;display:block}
+    .hdr-top{display:flex;align-items:center;justify-content:center;padding:22px;background:#000;}
+    .hdr-top img{height:150px;display:block}
     .truck-banner{background:linear-gradient(135deg,#2e3f52,#1a2b3c);padding:30px 20px;text-align:center;color:#fff;}
     .truck-emoji{font-size:50px;line-height:1}
     .truck-titulo{font-size:21px;font-weight:700;margin-top:10px;letter-spacing:.4px}
