@@ -1583,7 +1583,7 @@ if ('serviceWorker' in navigator) {
         </div>
         <div id="cot-localidad-box" style="display:none;margin-bottom:10px">
           <label class="flabel">Localidad de destino</label>
-          <input type="text" id="cot-localidad" list="localidades-list" placeholder="Ej: Rafaela, Susana, Bella Italia..." oninput="cotizar()">
+          <input type="text" id="cot-localidad" list="localidades-list" placeholder="Ej: Rafaela, Susana, Bella Italia..." oninput="cotizar();sugerirKmPorLocalidadCot()">
         </div>
         <div id="cot-extras-box" style="display:none;margin-bottom:10px">
           <label class="flabel">Costos adicionales (peajes, etc.)</label>
@@ -1621,7 +1621,8 @@ if ('serviceWorker' in navigator) {
           </div>
           <div id="rosso-km" style="display:none;margin-top:6px">
             <label class="flabel">Kilómetros según Google Maps <span style="font-weight:400;color:var(--txt3)">(solo un tramo — ida)</span></label>
-            <input type="number" id="rosso-km-val" min="1" placeholder="ej: 45" onchange="cotizar()" style="margin-bottom:6px">
+            <input type="number" id="rosso-km-val" min="1" placeholder="ej: 45" onchange="cotizar()" oninput="marcarKmTocadosAManoCot()" style="margin-bottom:6px">
+            <div id="cot-km-sugerido" style="display:none;font-size:.76rem;color:var(--verde);font-weight:700;margin-top:5px"></div>
             <div id="rosso-km-desglose" style="display:none;font-size:.75rem;color:var(--txt2);background:var(--bg3);border-radius:7px;padding:.5rem .7rem;line-height:1.8;margin-top:4px;"></div>
           </div>
         </div>
@@ -1670,7 +1671,7 @@ if ('serviceWorker' in navigator) {
           <div id="cot2-pesada-aviso" style="display:none;font-size:.75rem;color:var(--azul);margin-bottom:8px;background:rgba(30,136,229,.1);border-radius:6px;padding:5px 10px;">⚠ Máquina pesada — solo Rosso</div>
           <div id="cot2-localidad-box" style="display:none;margin-bottom:10px">
             <label class="flabel">Localidad de destino (flete 2)</label>
-            <input type="text" id="cot2-localidad" list="localidades-list" placeholder="Ej: Rafaela, Susana, Bella Italia..." oninput="cotizar()">
+            <input type="text" id="cot2-localidad" list="localidades-list" placeholder="Ej: Rafaela, Susana, Bella Italia..." oninput="cotizar();sugerirKmPorLocalidadCot2()">
           </div>
           <div id="cot2-f-alej" style="display:none">
             <label class="flabel">Destino</label>
@@ -1699,7 +1700,8 @@ if ('serviceWorker' in navigator) {
             </div>
             <div id="cot2-rosso-km" style="display:none;margin-top:6px">
               <label class="flabel">Kilómetros según Google Maps (solo un tramo — ida)</label>
-              <input type="number" id="cot2-rosso-km-val" min="1" placeholder="ej: 45" onchange="cotizar()" style="margin-bottom:6px">
+              <input type="number" id="cot2-rosso-km-val" min="1" placeholder="ej: 45" onchange="cotizar()" oninput="marcarKmTocadosAManoCot2()" style="margin-bottom:6px">
+              <div id="cot2-km-sugerido" style="display:none;font-size:.76rem;color:var(--verde);font-weight:700;margin-top:5px"></div>
               <div id="cot2-rosso-km-desglose" style="display:none;font-size:.75rem;color:var(--txt2);background:var(--bg3);border-radius:7px;padding:.5rem .7rem;line-height:1.8;margin-top:4px;"></div>
             </div>
           </div>
@@ -4246,24 +4248,12 @@ function renderNoCerrados(){
   const fmtFH=ts=>ts?new Date(ts).toLocaleDateString('es-AR'):'—';
   const todas = cotizacionesNoCerradas();
 
-  // Resumen: cuántas y cuánta plata quedó afuera. Sirve para dimensionar el tema.
-  const tarjeta=(etiqueta,valor)=>`<div style="background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:.7rem .9rem;flex:1;min-width:140px">
-      <div style="font-size:.68rem;font-weight:700;color:var(--txt3);text-transform:uppercase;letter-spacing:.05em">${etiqueta}</div>
-      <div style="font-size:1.05rem;font-weight:700;color:var(--txt);margin-top:2px">${valor}</div>
-    </div>`;
-  const total = todas.reduce((s,p)=>s+(Number(p.total)||0),0);
-  document.getElementById('nocerrados-resumen').innerHTML =
-    tarjeta('No cerradas', todas.length) + tarjeta('Lo que no entró', fmt(total));
-
-  // Por qué se caen: el dato que justifica que esta pantalla exista.
-  const porMotivo = {};
-  todas.forEach(p=>{ const m=p.segMotivo||'Sin motivo cargado'; porMotivo[m]=(porMotivo[m]||0)+1; });
-  const motivos = Object.keys(porMotivo).sort((a,b)=>porMotivo[b]-porMotivo[a]);
-  document.getElementById('nocerrados-motivos').innerHTML = motivos.length
-    ? `<div style="font-size:.68rem;font-weight:700;color:var(--txt3);text-transform:uppercase;letter-spacing:.05em;margin-bottom:.4rem">Por qué se caen</div>
-       <div style="display:flex;gap:6px;flex-wrap:wrap">${motivos.map(m=>
-         `<span style="font-size:.76rem;color:var(--txt2);background:var(--bg3);border:1px solid var(--border);border-radius:11px;padding:3px 10px">${m} · <b style="color:var(--txt)">${porMotivo[m]}</b></span>`).join('')}</div>`
-    : '';
+  // El acumulado de SIEMPRE (desde que arrancó el seguimiento) se sacó — Mateo
+  // (2/12/26): "no me sirve ninguno de esos dos numeros... yo quiero tener
+  // informacion mes a mes nomas". Mezclar meses viejos con el actual no decía
+  // nada útil. Toda la info real ahora vive abajo, mes por mes (ver tarjetaMes).
+  document.getElementById('nocerrados-resumen').style.display='none';
+  document.getElementById('nocerrados-motivos').style.display='none';
 
   const buscar = (document.getElementById('nocerrados-buscar').value||'').trim().toLowerCase();
   const lista = buscar
@@ -4306,13 +4296,22 @@ function renderNoCerrados(){
     return b.localeCompare(a);
   });
 
+  // Por qué se cae, de ESTE mes puntual (ya no hay un acumulado de todo el
+  // historial arriba: se sacó porque mezclaba meses viejos con el actual y no
+  // decía nada útil — Mateo, 2/12/26: "quiero tener información mes a mes nomas").
   const tarjetaMes = ym=>{
     const regs = porMes[ym];
     const plata = regs.reduce((s,p)=>s+(Number(p.total)||0),0);
-    return `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;
-                 border-bottom:1px solid var(--border);padding:.5rem 0 .3rem;margin:1.1rem 0 .6rem">
-        <span style="font-size:.86rem;font-weight:700;color:var(--txt)">${ym==='sin-fecha'?'Sin fecha de cotización':mesLabel(ym)}</span>
-        <span style="font-size:.78rem;color:var(--txt2)">${regs.length} ${regs.length===1?'cotización':'cotizaciones'} · ${fmt(plata)} que no entró</span>
+    const porMotivoMes = {};
+    regs.forEach(p=>{ const m=p.segMotivo||'Sin motivo cargado'; porMotivoMes[m]=(porMotivoMes[m]||0)+1; });
+    const motivosMes = Object.keys(porMotivoMes).sort((a,b)=>porMotivoMes[b]-porMotivoMes[a]);
+    return `<div style="border-bottom:1px solid var(--border);padding:.5rem 0 .3rem;margin:1.1rem 0 .6rem">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap">
+          <span style="font-size:.86rem;font-weight:700;color:var(--txt)">${ym==='sin-fecha'?'Sin fecha de cotización':mesLabel(ym)}</span>
+          <span style="font-size:.78rem;color:var(--txt2)">${regs.length} ${regs.length===1?'cotización':'cotizaciones'} · ${fmt(plata)} que no entró</span>
+        </div>
+        <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:.4rem">${motivosMes.map(m=>
+          `<span style="font-size:.7rem;color:var(--txt2);background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:2px 8px">${m} · <b style="color:var(--txt)">${porMotivoMes[m]}</b></span>`).join('')}</div>
       </div>`;
   };
 
@@ -9328,6 +9327,7 @@ function toggleRossoModo(){
   const km=document.getElementById('rosso-modo').value==='km';
   document.getElementById('rosso-fijo').style.display=km?'none':'block';
   document.getElementById('rosso-km').style.display=km?'block':'none';
+  if(km) sugerirKmPorLocalidadCot();
   cotizar();
 }
 
@@ -9370,6 +9370,7 @@ function toggleRossoModo2(){
   const km=document.getElementById('cot2-rosso-modo').value==='km';
   document.getElementById('cot2-rosso-fijo').style.display=km?'none':'block';
   document.getElementById('cot2-rosso-km').style.display=km?'block':'none';
+  if(km) sugerirKmPorLocalidadCot2();
   cotizar();
 }
 function updateRossoDest2Cot(){
@@ -15108,6 +15109,12 @@ function generarPDF(){
 let PRESUPUESTOS = JSON.parse(localStorage.getItem('rtz_presup') || '[]');
 function guardarPresupuesto(c, dias, rangoFecha, fleteDescripcion){
   const cl = c.cliente;
+  // Se aprende el destino desde el presupuesto, no solo desde el alquiler ya cargado
+  // (ver recordarDestinoKm / guardarAlq): muchas veces lo primero que se carga es la
+  // cotización, y si se espera a que sea alquiler el dato tarda en aparecer para la
+  // próxima vez que se cotiza a ese mismo lugar. (Mateo, 2/12/26.)
+  if(c.rossoModo==='km' && c.rossoKm && c.localidad) recordarDestinoKm(c.localidad, c.rossoKm);
+  if(c.rossoModo2==='km' && c.rossoKm2 && c.localidad2) recordarDestinoKm(c.localidad2, c.rossoKm2);
   // Con paquetes no hay un período único. En el listado interno se guarda el más largo,
   // que es el que acompaña al importe mayor (ver subGuardado en cotizar()).
   const paqsGuardar = c.paquetes || [];
@@ -16703,6 +16710,66 @@ function sugerirKmPorLocalidad(){
   aviso.innerHTML = `✓ ${km} km — como la${usos>1?'s '+usos+' veces':' vez'} anterior${usos>1?'es':''} a ${DESTINOS_KM[claveDestino(loc)].nombre}. Cambialo si este viaje es distinto.`;
   aviso.style.display='block';
   calcTotalAlq();
+}
+
+/* Mismo mecanismo que arriba (sugerirKmPorLocalidad), pero para cuando el km se carga
+   ANTES de que exista el alquiler: en el Cotizador, al armar un presupuesto. Antes solo
+   funcionaba del lado de Alquileres — Mateo, 2/12/26: "quiero que cuando vuelva a poner
+   en el proximo alquiler a sunchales solo elijo la localidad y ya me saltan los km solos",
+   y lo primero que se carga casi siempre es la cotización, no el alquiler directo. Usa
+   la misma tabla DESTINOS_KM: lo que se aprendió en un alquiler sirve para cotizar, y
+   viceversa — es un solo "cerebro" de destinos conocidos. */
+let kmTocadosAManoCot = false;
+function marcarKmTocadosAManoCot(){
+  kmTocadosAManoCot = true;
+  const av=document.getElementById('cot-km-sugerido');
+  if(av) av.style.display='none';
+}
+function sugerirKmPorLocalidadCot(){
+  const aviso = document.getElementById('cot-km-sugerido');
+  const campoKm = document.getElementById('rosso-km-val');
+  if(!aviso || !campoKm) return;
+  const esPorKm = fleteMode==='rosso' && document.getElementById('rosso-modo').value==='km';
+  if(!esPorKm){ aviso.style.display='none'; return; }
+  const loc = document.getElementById('cot-localidad').value;
+  const km = kmGuardadosDe(loc);
+  if(!km){ aviso.style.display='none'; return; }
+  if(kmTocadosAManoCot && campoKm.value && parseFloat(campoKm.value)!==km){
+    aviso.innerHTML = `<span style="color:var(--txt2);font-weight:400">La última vez a ${DESTINOS_KM[claveDestino(loc)].nombre} fueron <b>${km} km</b>.</span>`;
+    aviso.style.display='block';
+    return;
+  }
+  campoKm.value = km;
+  const usos = DESTINOS_KM[claveDestino(loc)].usos||1;
+  aviso.innerHTML = `✓ ${km} km — como la${usos>1?'s '+usos+' veces':' vez'} anterior${usos>1?'es':''} a ${DESTINOS_KM[claveDestino(loc)].nombre}. Cambialo si este viaje es distinto.`;
+  aviso.style.display='block';
+  cotizar();
+}
+let kmTocadosAManoCot2 = false;
+function marcarKmTocadosAManoCot2(){
+  kmTocadosAManoCot2 = true;
+  const av=document.getElementById('cot2-km-sugerido');
+  if(av) av.style.display='none';
+}
+function sugerirKmPorLocalidadCot2(){
+  const aviso = document.getElementById('cot2-km-sugerido');
+  const campoKm = document.getElementById('cot2-rosso-km-val');
+  if(!aviso || !campoKm) return;
+  const esPorKm = cotFleteMode2==='rosso' && document.getElementById('cot2-rosso-modo').value==='km';
+  if(!esPorKm){ aviso.style.display='none'; return; }
+  const loc = document.getElementById('cot2-localidad').value;
+  const km = kmGuardadosDe(loc);
+  if(!km){ aviso.style.display='none'; return; }
+  if(kmTocadosAManoCot2 && campoKm.value && parseFloat(campoKm.value)!==km){
+    aviso.innerHTML = `<span style="color:var(--txt2);font-weight:400">La última vez a ${DESTINOS_KM[claveDestino(loc)].nombre} fueron <b>${km} km</b>.</span>`;
+    aviso.style.display='block';
+    return;
+  }
+  campoKm.value = km;
+  const usos = DESTINOS_KM[claveDestino(loc)].usos||1;
+  aviso.innerHTML = `✓ ${km} km — como la${usos>1?'s '+usos+' veces':' vez'} anterior${usos>1?'es':''} a ${DESTINOS_KM[claveDestino(loc)].nombre}. Cambialo si este viaje es distinto.`;
+  aviso.style.display='block';
+  cotizar();
 }
 
 function actualizarCampoLocalidadAlq(sufijo){
@@ -23220,15 +23287,22 @@ function fleteEventos(a){
   } else {
     montoIda = hasIdaOv ? a.fCostoIdaOverride : montoTotal;
   }
+  // Km reales del viaje (los que se tipean en "Flete por km" cuando es fuera de Rafaela,
+  // ej. Sunchales) — Mateo, 2/12/26: quería confirmar que ese dato de Rosso no se perdía.
+  // Se cargó para la cotización (un tramo) y cada evento (ida o vuelta) es, en los hechos,
+  // un viaje completo del camión ida y vuelta — por eso se informa doblado acá, igual que
+  // en el cálculo del costo (ver "kmTotal" más arriba).
+  const kmUnTramo = (a.rossoModo==='km' && a.rossoKm) ? Number(a.rossoKm) : 0;
+  const kmRedondo = kmUnTramo ? kmUnTramo*2 : 0;
   const eventos=[];
   // El viaje del cambio de equipo es un tercer tramo, con su fecha y su fletero.
   if(fleteCambioMonto(a) > 0 && a.fleteCambio.fecha){
     eventos.push({mes:String(a.fleteCambio.fecha).slice(0,7), fecha:a.fleteCambio.fecha,
                   tipo:'cambio', monto:a.fleteCambio.monto,
-                  transportista: a.fleteCambio.transportista || a.fTransportista});
+                  transportista: a.fleteCambio.transportista || a.fTransportista, km:0});
   }
-  if(fechaIda) eventos.push({mes:fechaIda.slice(0,7), fecha:fechaIda, tipo:'ida', monto: montoIda, transportista: transportistaIda});
-  if(fechaVuelta) eventos.push({mes:fechaVuelta.slice(0,7), fecha:fechaVuelta, tipo:'vuelta', monto: montoVuelta, transportista: transportistaVuelta});
+  if(fechaIda) eventos.push({mes:fechaIda.slice(0,7), fecha:fechaIda, tipo:'ida', monto: montoIda, transportista: transportistaIda, km: transportistaIda==='Rosso'?kmRedondo:0});
+  if(fechaVuelta) eventos.push({mes:fechaVuelta.slice(0,7), fecha:fechaVuelta, tipo:'vuelta', monto: montoVuelta, transportista: transportistaVuelta, km: transportistaVuelta==='Rosso'?kmRedondo:0});
   return eventos;
 }
 
@@ -23247,11 +23321,12 @@ function renderRepFletes(){
       huboAlgo=true;
       if(!porMes[ev.mes]) porMes[ev.mes]={};
       const nombre=ev.transportista;
-       if(!porMes[ev.mes][nombre]) porMes[ev.mes][nombre]={nombre, ida:0, vuelta:0, cambio:0, monto:0};
+       if(!porMes[ev.mes][nombre]) porMes[ev.mes][nombre]={nombre, ida:0, vuelta:0, cambio:0, monto:0, km:0};
       const f=porMes[ev.mes][nombre];
        // El viaje del cambio de equipo se cuenta aparte: no es una ida ni una vuelta.
        if(ev.tipo==='ida') f.ida+=1; else if(ev.tipo==='cambio') f.cambio+=1; else f.vuelta+=1;
       f.monto += ev.monto;
+      f.km += ev.km||0;
     });
   });
   if(!huboAlgo) return `<p style="color:var(--txt3);font-size:.85rem;text-align:center;margin-top:2rem">No hubo fletes en ${repPeriodo? 'los últimos '+repPeriodo+' días' : 'el historial'}.</p>`;
@@ -23269,7 +23344,7 @@ function renderRepFletes(){
           <h4 style="font-size:.9rem">${x.nombre}</h4>
           <span style="font-weight:700;color:var(--verde);font-size:.9rem">${fmt(x.monto)}</span>
         </div>
-        <div style="font-size:.78rem;color:var(--txt2)">Viajes de ida: ${x.ida} · Viajes de vuelta (retiro): ${x.vuelta}${x.cambio?' · Cambios de equipo: '+x.cambio:''} · Total viajes: ${x.ida+x.vuelta+(x.cambio||0)} · Tocá para ver el detalle</div>
+        <div style="font-size:.78rem;color:var(--txt2)">Viajes de ida: ${x.ida} · Viajes de vuelta (retiro): ${x.vuelta}${x.cambio?' · Cambios de equipo: '+x.cambio:''} · Total viajes: ${x.ida+x.vuelta+(x.cambio||0)}${x.km?' · '+x.km+' km recorridos':''} · Tocá para ver el detalle</div>
       </div>`).join('');
   }).join('');
 }
@@ -23292,19 +23367,19 @@ function verDetalleFletero(nombre, mes){
   });
   filas.sort((x,y)=>y.ev.fecha.localeCompare(x.ev.fecha));
   document.getElementById('fletero-det-titulo').textContent=''+nombre+(mes?' · '+mesLabel(mes):'');
-  let totalMonto=0, totalIda=0, totalVuelta=0;
+  let totalMonto=0, totalIda=0, totalVuelta=0, totalKm=0;
   let totalCambio=0;
-  filas.forEach(({ev})=>{ totalMonto+=ev.monto; if(ev.tipo==='ida') totalIda++; else if(ev.tipo==='cambio') totalCambio++; else totalVuelta++; });
+  filas.forEach(({ev})=>{ totalMonto+=ev.monto; totalKm+=ev.km||0; if(ev.tipo==='ida') totalIda++; else if(ev.tipo==='cambio') totalCambio++; else totalVuelta++; });
   const filasHtml=filas.map(({a,ev})=>`<div class="eq-item" style="cursor:pointer;flex-direction:column;align-items:flex-start;gap:4px" onclick="document.getElementById('modal-fletero-det').style.display='none';verDetalleAlq(${a.id})">
       <div style="display:flex;justify-content:space-between;width:100%;align-items:center">
         <div style="font-size:.85rem;font-weight:700;color:var(--txt)">${ev.tipo==='ida'?'Ida':(ev.tipo==='cambio'?'Cambio de equipo':'Vuelta')} — ${a.equipoNombre}</div>
         <span style="font-weight:700;color:var(--verde);font-size:.82rem">${fmt(ev.monto)}</span>
       </div>
-      <div style="font-size:.75rem;color:var(--txt2)">${a.cliente} · ${a.localidad||'—'}</div>
+      <div style="font-size:.75rem;color:var(--txt2)">${a.cliente} · ${a.localidad||'—'}${ev.km?' · '+ev.km+' km (ida y vuelta)':''}</div>
       <div style="font-size:.75rem;color:var(--txt2)">${fmtD(ev.fecha)}</div>
     </div>`).join('');
   document.getElementById('fletero-det-contenido').innerHTML=
-    `<div style="font-size:.82rem;color:var(--txt2);margin-bottom:.8rem">Total: <b style="color:var(--verde)">${fmt(totalMonto)}</b> · ${totalIda} viajes de ida · ${totalVuelta} viajes de vuelta${totalCambio?' · '+totalCambio+' cambios de equipo':''}</div>` + filasHtml;
+    `<div style="font-size:.82rem;color:var(--txt2);margin-bottom:.8rem">Total: <b style="color:var(--verde)">${fmt(totalMonto)}</b> · ${totalIda} viajes de ida · ${totalVuelta} viajes de vuelta${totalCambio?' · '+totalCambio+' cambios de equipo':''}${totalKm?' · '+totalKm+' km recorridos':''}</div>` + filasHtml;
   document.getElementById('modal-fletero-det').style.display='flex';
 }
 
