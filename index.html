@@ -689,6 +689,13 @@ if ('serviceWorker' in navigator) {
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
         Inicio
       </button>
+      <!-- ── AGENDA PERSONAL (Mateo, 3/12/26) ────────────────────────────
+           Privada de cada usuario: nadie ve la agenda de otro, ni siquiera
+           Mateo — cada uno la suya, como una libreta. ─────────────────── -->
+      <button id="nav-agenda" onclick="goTo('agenda')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+        Agenda
+      </button>
       <!-- ── ALQUILERES ───────────────────────────────────────────────── -->
       <button class="nav-grupo" data-grupo="g-alquileres" onclick="toggleGrupoNav('g-alquileres')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13" rx="2"/><path d="M16 8h4l3 3v5h-7V8z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
@@ -1338,6 +1345,43 @@ if ('serviceWorker' in navigator) {
       </div>
     </div>
 
+    <!-- AGENDA PERSONAL (Mateo, 3/12/26) — privada de cada usuario, nadie ve la de
+         otro. Calendario del mes con las tareas propias; tocando un día se abre el
+         detalle para marcarlas hechas o cargar nuevas, con una etiqueta de color
+         pastel según la prioridad (ver AGENDA_PRIORIDADES). -->
+    <div class="screen" id="screen-agenda" style="max-width:540px">
+      <div class="sec-title">Agenda</div>
+      <div class="sec-sub">Tus tareas — esta agenda es privada, nadie más la ve</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin:1rem 0 .8rem">
+        <button class="btn-lim" style="width:auto;padding:6px 14px" onclick="agendaCambiarMes(-1)">◂</button>
+        <div id="agenda-mes-label" style="font-weight:700;font-size:.95rem;color:var(--txt)"></div>
+        <button class="btn-lim" style="width:auto;padding:6px 14px" onclick="agendaCambiarMes(1)">▸</button>
+      </div>
+      <div id="agenda-grid"></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:1rem;font-size:.72rem;color:var(--txt2)">
+        <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:3px;background:#fde2e1;display:inline-block"></span>Urgente</span>
+        <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:3px;background:#fef2d0;display:inline-block"></span>Importante</span>
+        <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:3px;background:#e0f3e6;display:inline-block"></span>Puede esperar</span>
+      </div>
+    </div>
+
+    <!-- MODAL: detalle del día de la Agenda -->
+    <div id="modal-agenda-dia" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:430;align-items:center;justify-content:center;">
+      <div style="background:var(--bg2);border:1px solid var(--border2);border-radius:14px;padding:1.3rem;width:420px;max-width:92vw;max-height:85vh;overflow-y:auto;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.9rem">
+          <div id="agenda-dia-titulo" style="font-weight:700;font-size:1rem;color:var(--txt)"></div>
+          <button onclick="agendaCerrarDia()" style="background:none;border:none;color:var(--txt2);cursor:pointer;font-size:1.1rem">&#10005;</button>
+        </div>
+        <div id="agenda-dia-lista" style="margin-bottom:1rem"></div>
+        <div style="border-top:1px solid var(--border);padding-top:.9rem">
+          <label class="flabel">Nueva tarea</label>
+          <input type="text" id="agenda-nueva-texto" placeholder="Ej: Llamar a Transportes Pérez" style="margin-bottom:.6rem" onkeydown="if(event.key==='Enter')agendaAgregarDesdeModal()">
+          <div id="agenda-nueva-prioridad-botones" style="display:flex;gap:6px;margin-bottom:.7rem"></div>
+          <button class="btn-nuevo" style="width:100%;padding:9px" onclick="agendaAgregarDesdeModal()">+ Agregar tarea</button>
+        </div>
+      </div>
+    </div>
+
     <!-- CALENDARIO -->
     <div class="screen" id="screen-calendario">
       <div class="sec-title">Calendario</div>
@@ -1568,6 +1612,7 @@ if ('serviceWorker' in navigator) {
           <button class="rb" id="rb-sin" onclick="setFlete('sin')">Sin flete</button>
           <button class="rb" id="rb-alej" onclick="setFlete('alejandro')">Alejandro</button>
           <button class="rb" id="rb-rosso" onclick="setFlete('rosso')">Rosso</button>
+          <button class="rb" id="rb-zapater" onclick="setFlete('zapater')">Zapater</button>
         </div>
         <label style="display:flex;align-items:center;gap:8px;font-size:.85rem;font-weight:700;color:var(--txt);cursor:pointer;margin-bottom:10px;">
           <input type="checkbox" id="cot-flete-especial-check" onchange="toggleFleteEspecialCot();cotizar()"> Flete especial / bonificado
@@ -1583,7 +1628,7 @@ if ('serviceWorker' in navigator) {
         </div>
         <div id="cot-localidad-box" style="display:none;margin-bottom:10px">
           <label class="flabel">Localidad de destino</label>
-          <input type="text" id="cot-localidad" list="localidades-list" placeholder="Ej: Rafaela, Susana, Bella Italia..." oninput="cotizar();sugerirKmPorLocalidadCot()">
+          <input type="text" id="cot-localidad" list="localidades-list" placeholder="Ej: Rafaela, Susana, Bella Italia..." oninput="cotizar();sugerirKmPorLocalidadCot();sugerirKmPorLocalidadCotZapater()">
         </div>
         <div id="cot-extras-box" style="display:none;margin-bottom:10px">
           <label class="flabel">Costos adicionales (peajes, etc.)</label>
@@ -1624,6 +1669,36 @@ if ('serviceWorker' in navigator) {
             <input type="number" id="rosso-km-val" min="1" placeholder="ej: 45" onchange="cotizar()" oninput="marcarKmTocadosAManoCot()" style="margin-bottom:6px">
             <div id="cot-km-sugerido" style="display:none;font-size:.76rem;color:var(--verde);font-weight:700;margin-top:5px"></div>
             <div id="rosso-km-desglose" style="display:none;font-size:.75rem;color:var(--txt2);background:var(--bg3);border-radius:7px;padding:.5rem .7rem;line-height:1.8;margin-top:4px;"></div>
+          </div>
+        </div>
+        <!-- ZAPATER (Mateo, 3/12/26): tercer fletero, mismo mecanismo que Rosso — lleva
+             pesada y liviana, mismos 3 destinos de precio fijo, más la opción por km. Son
+             números propios (FLETES_BASE.zapater / fleteKmParam('zapaterPesada'/'zapaterLiviana')):
+             el km extra por tramo y el recargo% se comparten con Rosso (pedido expreso). -->
+        <div id="f-zapater" style="display:none">
+          <div class="row2" style="margin-bottom:8px">
+            <div><label class="flabel">Tipo máquina (automático)</label>
+              <select id="zapater-tipo" onchange="updateZapaterDest()" disabled>
+                <option value="liviana">Liviana</option>
+                <option value="pesada">Pesada</option>
+              </select>
+            </div>
+            <div><label class="flabel">Modalidad</label>
+              <select id="zapater-modo" onchange="toggleZapaterModo()">
+                <option value="fijo">Precio fijo</option>
+                <option value="km">Por km</option>
+              </select>
+            </div>
+          </div>
+          <div id="zapater-fijo">
+            <label class="flabel">Destino</label>
+            <select id="zapater-dest" onchange="cotizar()"><option value="">Seleccioná destino</option></select>
+          </div>
+          <div id="zapater-km" style="display:none;margin-top:6px">
+            <label class="flabel">Kilómetros según Google Maps <span style="font-weight:400;color:var(--txt3)">(solo un tramo — ida)</span></label>
+            <input type="number" id="zapater-km-val" min="1" placeholder="ej: 45" onchange="cotizar()" oninput="marcarKmTocadosAManoCotZapater()" style="margin-bottom:6px">
+            <div id="cot-km-sugerido-zapater" style="display:none;font-size:.76rem;color:var(--verde);font-weight:700;margin-top:5px"></div>
+            <div id="zapater-km-desglose" style="display:none;font-size:.75rem;color:var(--txt2);background:var(--bg3);border-radius:7px;padding:.5rem .7rem;line-height:1.8;margin-top:4px;"></div>
           </div>
         </div>
 
@@ -2347,6 +2422,7 @@ Presupuesto v&aacute;lido por 15 d&iacute;as, sujeto a disponibilidad de equipos
               <button class="rb" id="alq-rb-sin" onclick="setFleteAlq('sin')">Sin flete</button>
               <button class="rb" id="alq-rb-alej" onclick="setFleteAlq('alejandro')">Alejandro</button>
               <button class="rb" id="alq-rb-rosso" onclick="setFleteAlq('rosso')">Rosso</button>
+              <button class="rb" id="alq-rb-zapater" onclick="setFleteAlq('zapater')">Zapater</button>
               <button class="rb" id="alq-rb-otro" onclick="setFleteAlq('otro')">Otro</button>
             </div>
             <div id="alq-pesada-aviso" style="display:none;font-size:.75rem;color:var(--azul);background:rgba(30,136,229,.1);border-radius:6px;padding:5px 10px;margin-bottom:.5rem;">⚠ Máquina pesada — solo Rosso</div>
@@ -2394,6 +2470,32 @@ Presupuesto v&aacute;lido por 15 d&iacute;as, sujeto a disponibilidad de equipos
                 <div id="alq-rosso-km-desglose" style="display:none;font-size:.75rem;color:var(--txt2);background:var(--bg3);border-radius:7px;padding:.5rem .7rem;line-height:1.8;margin-top:6px;"></div>
               </div>
             </div>
+            <div id="alq-f-zapater" style="display:none">
+              <div class="row2" style="margin-bottom:.5rem">
+                <div><label class="flabel">Tipo máquina (automático)</label>
+                  <select id="alq-zapater-tipo" onchange="updateAlqZapaterDest();calcTotalAlq()" disabled>
+                    <option value="liviana">Liviana</option>
+                    <option value="pesada">Pesada</option>
+                  </select>
+                </div>
+                <div><label class="flabel">Modalidad</label>
+                  <select id="alq-zapater-modo" onchange="toggleAlqZapaterModo()">
+                    <option value="fijo">Precio fijo</option>
+                    <option value="km">Por km</option>
+                  </select>
+                </div>
+              </div>
+              <div id="alq-zapater-fijo">
+                <label class="flabel">Destino</label>
+                <select id="alq-zapater-dest" onchange="autocompletarLocalidadAlq(this);calcTotalAlq()"><option value="">Seleccioná destino</option></select>
+              </div>
+              <div id="alq-zapater-km" style="display:none">
+                <label class="flabel">Kilómetros (Google Maps, un tramo)</label>
+                <input type="number" id="alq-zapater-km-val" placeholder="km" oninput="calcTotalAlq();marcarKmTocadosAManoZapater()">
+                <div id="alq-km-sugerido-zapater" style="display:none;font-size:.76rem;color:var(--verde);font-weight:700;margin-top:5px"></div>
+                <div id="alq-zapater-km-desglose" style="display:none;font-size:.75rem;color:var(--txt2);background:var(--bg3);border-radius:7px;padding:.5rem .7rem;line-height:1.8;margin-top:6px;"></div>
+              </div>
+            </div>
             <div id="alq-f-otro" style="display:none">
               <div class="row2">
                 <div><label class="flabel">Nombre del fletero</label><input type="text" id="alq-otro-nombre" placeholder="Ej: Transportes Pérez"></div>
@@ -2402,7 +2504,7 @@ Presupuesto v&aacute;lido por 15 d&iacute;as, sujeto a disponibilidad de equipos
             </div>
             <div id="alq-localidad-box" style="display:none;margin-top:.6rem">
               <label class="flabel" id="alq-localidad-label">Localidad de destino *</label>
-              <input type="text" id="alq-localidad" list="localidades-list" placeholder="Ej: Rafaela, Susana, Bella Italia..." oninput="document.getElementById('alq-disponibilidad-aviso').dataset.localidadTouched='1';sugerirKmPorLocalidad();avisoPisaSalida()">
+              <input type="text" id="alq-localidad" list="localidades-list" placeholder="Ej: Rafaela, Susana, Bella Italia..." oninput="document.getElementById('alq-disponibilidad-aviso').dataset.localidadTouched='1';sugerirKmPorLocalidad();sugerirKmPorLocalidadZapater();avisoPisaSalida()">
               <datalist id="localidades-list"></datalist>
             </div>
             <div id="alq-extras-box" style="display:none;margin-top:.6rem">
@@ -3261,6 +3363,7 @@ const SB_CONFIGS = [
   { clave:'PRECIOS_USD_OVERRIDE', get:()=>PRECIOS_USD_OVERRIDE, set:v=>PRECIOS_USD_OVERRIDE=v },
   { clave:'DESTINOS_KM',      get:()=>DESTINOS_KM,      set:v=>DESTINOS_KM=v },
   { clave:'MAILS_ENVIADOS',   get:()=>MAILS_ENVIADOS,   set:v=>MAILS_ENVIADOS=v },
+  { clave:'AGENDA_TAREAS',    get:()=>AGENDA_TAREAS,    set:v=>AGENDA_TAREAS=v },
   { clave:'CONTRATO_CFG',     get:()=>CONTRATO_CFG,     set:v=>CONTRATO_CFG=v },
   { clave:'EQ_MANTENIMIENTO', get:()=>EQ_MANTENIMIENTO, set:v=>EQ_MANTENIMIENTO=v },
   { clave:'PERMISO_TALLER',   get:()=>PERMISO_TALLER,   set:v=>PERMISO_TALLER=v }
@@ -6514,7 +6617,7 @@ function entrarAlApp(){
 // diario se lo pueden decir al cliente mirando Precios, que si ven.
 // histmaq (la hoja de vida de una máquina) sí la ve taller: es su propio trabajo
 // anotado. Lo único que no ve de ahí es el costo — eso se filtra adentro.
-const PANTALLAS_TALLER = ['home','calendario','equipos','histmaq','clientes','alquileres','solicitudes','control','precios','rivadavia'];
+const PANTALLAS_TALLER = ['home','agenda','calendario','equipos','histmaq','clientes','alquileres','solicitudes','control','precios','rivadavia'];
 /* Mientras está prendido el permiso temporal (ver PERMISO_TALLER), taller suma el
    Cotizador: si no está Mateo, tienen que poder cotizar un viaje afuera sin llamarlo.
    Va con el MISMO interruptor que los alquileres largos a propósito — una sola cosa
@@ -6922,13 +7025,14 @@ function logout(){
   if(btnVer){ btnVer.innerHTML=ICONO_OJO; btnVer.title='Mostrar la contraseña'; btnVer.setAttribute('aria-label','Mostrar la contraseña'); }
   document.getElementById('auth-err').style.display='none';
 }
-const TITLES={home:'Inicio',calendario:'Calendario',cotizador:'Cotizador',equipos:'Equipos',histmaq:'Historial de la máquina',clientes:'Clientes',alquileres:'Alquileres',solicitudes:'Solicitudes',nocerrados:'Alquileres no cerrados',control:'Control de Máquinas',reportes:'Reportes',precios:'Lista de precios',facturacion:'Facturación',pagoprov:'Pago a Proveedores',rivadavia:'Planilla Rivadavia',impuestos:'Impuestos y Servicios'};
+const TITLES={home:'Inicio',agenda:'Agenda',calendario:'Calendario',cotizador:'Cotizador',equipos:'Equipos',histmaq:'Historial de la máquina',clientes:'Clientes',alquileres:'Alquileres',solicitudes:'Solicitudes',nocerrados:'Alquileres no cerrados',control:'Control de Máquinas',reportes:'Reportes',precios:'Lista de precios',facturacion:'Facturación',pagoprov:'Pago a Proveedores',rivadavia:'Planilla Rivadavia',impuestos:'Impuestos y Servicios'};
 let pantallaActualNombre='home';
 // Vuelve a dibujar la pantalla actual sin cerrar el sidebar ni tocar
 // la navegación; se usa cuando llegan cambios de otro dispositivo.
 function refrescarPantallaActual(){
   const s=pantallaActualNombre;
   if(s==='calendario')renderCal();
+  if(s==='agenda')renderAgenda();
   if(s==='home')renderDashboard();
   if(s==='impuestos')renderDashboard();
   if(s==='control')renderCtrl();
@@ -6996,6 +7100,7 @@ function goTo(s){
     }, 60);
   }
   if(s==='home')renderDashboard();
+  if(s==='agenda')renderAgenda();
   if(s==='impuestos')renderDashboard();
   // goTo() no dibujaba la pantalla de alquileres (lo hace el propio botón de
   // filtro), así que los números de las solapas nunca se actualizaban al entrar.
@@ -7046,11 +7151,13 @@ function cambiarFiltroPropiedad(v){
 })();
 
 // ── FICHA DE EQUIPO: checklist actualizado + historial de servicios ──
+// Antes eran 5 fotos obligatorias; Mateo (3/12/26) pidió bajarlo a las 3 que de
+// verdad hacen falta siempre — las demás (costado izquierdo, derecho, etc.) se
+// siguen pudiendo sacar, pero como "foto adicional" (opcional, ver el botón "+"
+// de abajo), no como un recuadro fijo que obliga a sacarla.
 const FOTO_SLOTS = [
   {key:'frente', label:'Frente'},
   {key:'dorso', label:'Dorso'},
-  {key:'izquierdo', label:'Costado izquierdo'},
-  {key:'derecho', label:'Costado derecho'},
   {key:'joystick', label:'Joystick / panel de control'},
 ];
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -9317,15 +9424,20 @@ function setFlete(m){
   const esPesadaGrupo1 = equiposGrupoCot(1).some(t=>PESADAS.includes(t));
   if(m==='alejandro'&&esPesadaGrupo1)return;
   fleteMode=m;
-  ['sin','alej','rosso'].forEach(x=>document.getElementById('rb-'+x).classList.remove('sel'));
-  document.getElementById('rb-'+{sin:'sin',alejandro:'alej',rosso:'rosso'}[m]).classList.add('sel');
+  ['sin','alej','rosso','zapater'].forEach(x=>document.getElementById('rb-'+x).classList.remove('sel'));
+  document.getElementById('rb-'+{sin:'sin',alejandro:'alej',rosso:'rosso',zapater:'zapater'}[m]).classList.add('sel');
   document.getElementById('f-alejandro').style.display=m==='alejandro'?'block':'none';
   document.getElementById('f-rosso').style.display=m==='rosso'?'block':'none';
+  document.getElementById('f-zapater').style.display=m==='zapater'?'block':'none';
   document.getElementById('cot-localidad-box').style.display=m==='sin'?'none':'block';
   document.getElementById('cot-extras-box').style.display=m==='sin'?'none':'block';
   if(m==='rosso'){
     aplicarTipoRosso('rosso-tipo', equiposGrupoCot(1));
     updateRossoDest();
+  }
+  if(m==='zapater'){
+    aplicarTipoRosso('zapater-tipo', equiposGrupoCot(1));
+    updateZapaterDest();
   }
   cotizar();
 }
@@ -9334,6 +9446,14 @@ function toggleRossoModo(){
   document.getElementById('rosso-fijo').style.display=km?'none':'block';
   document.getElementById('rosso-km').style.display=km?'block':'none';
   if(km) sugerirKmPorLocalidadCot();
+  cotizar();
+}
+// Mismo mecanismo que toggleRossoModo, para Zapater.
+function toggleZapaterModo(){
+  const km=document.getElementById('zapater-modo').value==='km';
+  document.getElementById('zapater-fijo').style.display=km?'none':'block';
+  document.getElementById('zapater-km').style.display=km?'block':'none';
+  if(km) sugerirKmPorLocalidadCotZapater();
   cotizar();
 }
 
@@ -9420,6 +9540,10 @@ function renderExtrasCot(){
 
 function updateRossoDest(){
   poblarRossoSelect('rosso-dest','rosso-tipo');
+  cotizar();
+}
+function updateZapaterDest(){
+  poblarZapaterSelect('zapater-dest','zapater-tipo');
   cotizar();
 }
 function toggleUsdCot(){
@@ -9814,6 +9938,34 @@ function cotizar(){
       const dsd=document.getElementById('rosso-km-desglose');
       dsd.innerHTML=fDesglose; dsd.style.display='block';
     }
+  } else if(fleteMode==='zapater'){
+    const modo=document.getElementById('zapater-modo').value;
+    if(modo==='fijo'){
+      const dest=document.getElementById('zapater-dest').value;
+      if(!dest){document.getElementById('res-card').style.display='none';return;}
+      fVal=parseInt(dest)||0;
+      fLabel='Flete Zapater: '+document.getElementById('zapater-dest').options[document.getElementById('zapater-dest').selectedIndex].text;
+      document.getElementById('zapater-km-desglose').style.display='none';
+    } else {
+      const kmInput=parseFloat(document.getElementById('zapater-km-val').value)||0;
+      const tipoKm=document.getElementById('zapater-tipo').value;
+      const localidadKm=(document.getElementById('cot-localidad').value||'').trim();
+      const tkm=tipoKm==='pesada'?fleteKmParam('zapaterPesada'):fleteKmParam('zapaterLiviana');
+      if(!kmInput){document.getElementById('res-card').style.display='none';return;}
+      const kmTotal=(kmInput+fleteKmParam('kmExtra'))*2;
+      const sinRecargo=kmTotal*tkm;
+      const conRecargo=sinRecargo*(1+fleteKmParam('recargo')/100);
+      fVal=Math.round(conRecargo);
+      fLabel=localidadKm?`Flete Zapater: ${localidadKm}`:`Flete Zapater por km (${tipoKm})`;
+      fDesglose = esTallerVista()
+        ? `Traslado ida y vuelta: <strong>${fmt(fVal)}</strong>`
+        : `Google Maps: ${kmInput} km (un tramo) → total: ${kmTotal} km (ida y vuelta + ${fleteKmParam('kmExtra')} km extra c/tramo)<br>`+
+          `${kmTotal} km × ${fmt(tkm)}/km = ${fmt(sinRecargo)}<br>`+
+          `Recargo ${fleteKmParam('recargo')}%: ${fmt(conRecargo-sinRecargo)}<br>`+
+          `<strong>= ${fmt(fVal)}</strong>`;
+      const dsd=document.getElementById('zapater-km-desglose');
+      dsd.innerHTML=fDesglose; dsd.style.display='block';
+    }
   }
   const fleteEspecial = document.getElementById('cot-flete-especial-check').checked;
   const notaFleteEspecial = document.getElementById('cot-flete-especial-nota').value.trim();
@@ -9993,6 +10145,8 @@ function cotizar(){
     fechaDesde:perModo==='fechas'?fechaDesdeStr:'',fechaHasta:perModo==='fechas'?fechaHastaStr:'',
     fleteMode, rossoModo:fleteMode==='rosso'?document.getElementById('rosso-modo').value:'',
     rossoKm:fleteMode==='rosso'?parseFloat(document.getElementById('rosso-km-val').value)||0:0,
+    zapaterModo:fleteMode==='zapater'?document.getElementById('zapater-modo').value:'',
+    zapaterKm:fleteMode==='zapater'?parseFloat(document.getElementById('zapater-km-val').value)||0:0,
     localidad:fleteMode!=='sin'?(document.getElementById('cot-localidad').value||'').trim():'',
     extras:[...cotExtras], extrasTotal,
     mixta, fValLiviano, fLabelLiviano, fleteModeLiviano,
@@ -10144,10 +10298,11 @@ function limpiar(){
   document.getElementById('cot-eq').value='';
   document.getElementById('cot-dias').value=1;
   fleteMode=null; fleteModeLiviano=null; perModo='dias'; fechaDesdeStr=''; fechaHastaStr='';
-  ['sin','alej','rosso'].forEach(x=>document.getElementById('rb-'+x).classList.remove('sel'));
+  ['sin','alej','rosso','zapater'].forEach(x=>document.getElementById('rb-'+x).classList.remove('sel'));
   ['liv-sin','liv-alej'].forEach(x=>document.getElementById('rb-'+x).classList.remove('sel'));
   document.getElementById('f-alejandro').style.display='none';
   document.getElementById('f-rosso').style.display='none';
+  document.getElementById('f-zapater').style.display='none';
   document.getElementById('f-alejandro-liviano').style.display='none';
   document.getElementById('flete-mixta-banner').style.display='none';
   document.getElementById('flete-liviana-box').style.display='none';
@@ -10213,22 +10368,22 @@ function limpiar(){
   // flete, pero el select de destino seguia con el de la cotizacion anterior. En la
   // siguiente, al volver a tocar "Alejandro" o "Rosso", aparecia el destino viejo ya
   // elegido y su precio cargado, como si lo hubiese puesto el usuario.
-  ['alej-dest','rosso-dest','alej-dest-liviano','cot2-alej-dest','cot2-rosso-dest'].forEach(id=>{
+  ['alej-dest','rosso-dest','zapater-dest','alej-dest-liviano','cot2-alej-dest','cot2-rosso-dest'].forEach(id=>{
     const el=document.getElementById(id); if(el) el.value='';
   });
-  ['rosso-modo','cot2-rosso-modo'].forEach(id=>{
+  ['rosso-modo','zapater-modo','cot2-rosso-modo'].forEach(id=>{
     const el=document.getElementById(id); if(el) el.value='fijo';
   });
-  ['rosso-fijo','cot2-rosso-fijo'].forEach(id=>{
+  ['rosso-fijo','zapater-fijo','cot2-rosso-fijo'].forEach(id=>{
     const el=document.getElementById(id); if(el) el.style.display='block';
   });
-  ['rosso-km','cot2-rosso-km'].forEach(id=>{
+  ['rosso-km','zapater-km','cot2-rosso-km'].forEach(id=>{
     const el=document.getElementById(id); if(el) el.style.display='none';
   });
-  ['rosso-km-val','cot2-rosso-km-val','cot-extra-concepto','cot-extra-monto'].forEach(id=>{
+  ['rosso-km-val','zapater-km-val','cot2-rosso-km-val','cot-extra-concepto','cot-extra-monto'].forEach(id=>{
     const el=document.getElementById(id); if(el) el.value='';
   });
-  ['rosso-km-desglose','cot2-rosso-km-desglose'].forEach(id=>{
+  ['rosso-km-desglose','zapater-km-desglose','cot2-rosso-km-desglose'].forEach(id=>{
     const el=document.getElementById(id); if(el){ el.style.display='none'; el.innerHTML=''; }
   });
 
@@ -10662,6 +10817,22 @@ function renderPrecios(){
       // queda con los dos $/km, que es lo único que necesita.
       esTaller ? '' : campoFlete('Km extra por tramo', fleteKmParam('kmExtra'), `setFleteKmParam('kmExtra',this.value,this)`),
       esTaller ? '' : campoFlete('Recargo (%)',        fleteKmParam('recargo'), `setFleteKmParam('recargo',this.value,this)`),
+    ].join('')) +
+    // ZAPATER (Mateo, 3/12/26): tercer fletero, mismos destinos y tipos que Rosso.
+    // Mismo criterio de visibilidad para taller que Rosso (oculta Liviana, muestra Pesada).
+    (esTaller ? '' : tarjetaDestinos('Zapater — Liviana', [
+      filaDestino('zapater.liviana.rafaela',     'Zapater Liviana — Rafaela',      fleteZapater('liviana','rafaela')),
+      filaDestino('zapater.liviana.susana',      'Zapater Liviana — Susana',       fleteZapater('liviana','susana')),
+      filaDestino('zapater.liviana.bellaItalia', 'Zapater Liviana — Bella Italia', fleteZapater('liviana','bellaItalia')),
+    ].join(''))) +
+    tarjetaDestinos('Zapater — Pesada', [
+      filaDestino('zapater.pesada.rafaela',     'Zapater Pesada — Rafaela',      fleteZapater('pesada','rafaela')),
+      filaDestino('zapater.pesada.susana',      'Zapater Pesada — Susana',       fleteZapater('pesada','susana')),
+      filaDestino('zapater.pesada.bellaItalia', 'Zapater Pesada — Bella Italia', fleteZapater('pesada','bellaItalia')),
+    ].join('')) +
+    fleteCard('Zapater — Por km', [
+      campoFlete('Pesada ($/km)',  fleteKmParam('zapaterPesada'),  `setFleteKmParam('zapaterPesada',this.value,this)`),
+      campoFlete('Liviana ($/km)', fleteKmParam('zapaterLiviana'), `setFleteKmParam('zapaterLiviana',this.value,this)`),
     ].join('')) +
     (esTaller ? '' : `<p style="font-size:.75rem;color:var(--txt3);margin-top:.5rem;line-height:1.65">
        Arriba están los valores fijos por destino.<br>
@@ -11169,6 +11340,14 @@ const FLETES_BASE = {
   rosso: {
     liviana: { rafaela:160000, susana:220000, bellaItalia:160000 },
     pesada: { rafaela:240000, susana:240000, bellaItalia:240000 }
+  },
+  // Zapater (Mateo, 3/12/26): tercer fletero, "a veces me salva cuando no tengo a
+  // los otros disponibles" — mismos destinos y mismos tipos de equipo que Rosso
+  // (pesada y liviana), pero con su propia lista de precios. Arranca en blanco a
+  // propósito: Mateo carga los números reales desde "Precios".
+  zapater: {
+    liviana: { rafaela:0, susana:0, bellaItalia:0 },
+    pesada:  { rafaela:0, susana:0, bellaItalia:0 }
   }
 };
 let FLETES_OVERRIDE = JSON.parse(localStorage.getItem('rtz_fletes_override') || '{}');
@@ -11205,6 +11384,157 @@ function registrarMailEnviado(datos){
   if(MAILS_ENVIADOS.length > 500) MAILS_ENVIADOS = MAILS_ENVIADOS.slice(0, 500);
   localStorage.setItem('rtz_mails_enviados', JSON.stringify(MAILS_ENVIADOS));
   sincronizarFirebase();
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   AGENDA PERSONAL (Mateo, 3/12/26): "quiero que en cada usuario hagas una
+   agenda donde cada uno pueda ir marcando sus tareas... en base a la
+   prioridad". Privada: cada usuario (mateo/paloma/fabiana/facturacion/taller)
+   ve y toca solo sus propias tareas — nadie ve la de otro, ni Mateo la del
+   resto. Viven todas juntas en un solo array sincronizado (igual que el
+   resto de la base), pero la pantalla siempre filtra por el usuario logueado
+   en ESTE aparato — por eso alcanza con no mostrar nunca las de los demás.
+   Vista: calendario del mes, tocando un día se abre el detalle para marcar
+   tareas como hechas o cargar nuevas, con una etiqueta de color PASTEL según
+   la prioridad (pedido expreso: "nada de color intenso").
+   ══════════════════════════════════════════════════════════════════════════ */
+let AGENDA_TAREAS = JSON.parse(localStorage.getItem('rtz_agenda') || '[]');
+const AGENDA_PRIORIDADES = {
+  alta:  {label:'Urgente',       bg:'#fde2e1', fg:'#a85d58', orden:3},
+  media: {label:'Importante',    bg:'#fef2d0', fg:'#9c813f', orden:2},
+  baja:  {label:'Puede esperar', bg:'#e0f3e6', fg:'#4f8f6c', orden:1},
+};
+// El usuario "dueño" de la tarea: el mismo valor que ya se usa para saber qué
+// mail/rol corresponde (MAIL_POR_USUARIO). Taller comparte un solo usuario
+// entre Alejandro y Alex — para la agenda eso está bien: es "la libreta del
+// taller", no de cada persona física.
+function usuarioAgenda(){ return localStorage.getItem('rtz_user') || ROL_ACTUAL || ''; }
+function agendaMisTareas(){
+  const u = usuarioAgenda();
+  return (AGENDA_TAREAS||[]).filter(t=>t.usuario===u);
+}
+function guardarAgenda(){
+  localStorage.setItem('rtz_agenda', JSON.stringify(AGENDA_TAREAS));
+  sincronizarFirebase();
+}
+function agendaAgregarTarea(fecha, texto, prioridad){
+  texto = (texto||'').trim();
+  if(!texto) return;
+  AGENDA_TAREAS.unshift({id:Date.now(), usuario:usuarioAgenda(), fecha, texto, prioridad:prioridad||'media', hecha:false, creadoEn:Date.now()});
+  guardarAgenda();
+}
+function agendaToggleHecha(id){
+  const t = AGENDA_TAREAS.find(x=>x.id===id); if(!t) return;
+  t.hecha = !t.hecha;
+  guardarAgenda();
+  renderAgenda();
+  if(agendaDiaAbierto) agendaRenderDiaModal();
+}
+async function agendaEliminarTarea(id){
+  if(!(await confirmSiNo('¿Eliminar esta tarea?',{si:'Eliminar',no:'Cancelar'}))) return;
+  AGENDA_TAREAS = AGENDA_TAREAS.filter(x=>x.id!==id);
+  guardarAgenda();
+  renderAgenda();
+  if(agendaDiaAbierto) agendaRenderDiaModal();
+}
+
+let agendaMesVisible = hoyISO().slice(0,7); // 'YYYY-MM'
+let agendaDiaAbierto = null;                // 'YYYY-MM-DD' o null
+let agendaNuevaPrioridad = 'media';
+
+function agendaCambiarMes(delta){
+  const [y,m] = agendaMesVisible.split('-').map(Number);
+  const d = new Date(y, m-1+delta, 1);
+  agendaMesVisible = d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+  renderAgenda();
+}
+function agendaAbrirDia(fecha){
+  agendaDiaAbierto = fecha;
+  agendaNuevaPrioridad = 'media';
+  agendaRenderDiaModal();
+}
+function agendaCerrarDia(){
+  agendaDiaAbierto = null;
+  const m=document.getElementById('modal-agenda-dia'); if(m) m.style.display='none';
+  renderAgenda();
+}
+function agendaSetNuevaPrioridad(p){ agendaNuevaPrioridad=p; agendaRenderDiaModal(); }
+function agendaAgregarDesdeModal(){
+  const inp = document.getElementById('agenda-nueva-texto');
+  const texto = (inp.value||'').trim();
+  if(!texto || !agendaDiaAbierto) return;
+  agendaAgregarTarea(agendaDiaAbierto, texto, agendaNuevaPrioridad);
+  inp.value='';
+  agendaRenderDiaModal();
+  renderAgenda();
+}
+
+function renderAgenda(){
+  const cont = document.getElementById('agenda-grid');
+  const lbl = document.getElementById('agenda-mes-label');
+  if(!cont || !lbl) return;
+  lbl.textContent = mesLabel(agendaMesVisible);
+  const [y,m] = agendaMesVisible.split('-').map(Number);
+  const primerDia = new Date(y, m-1, 1);
+  const ultimoDia = new Date(y, m, 0).getDate();
+  const offset = (primerDia.getDay()+6)%7; // lunes=0
+  const hoy = hoyISO();
+  const porDia = {};
+  agendaMisTareas().forEach(t=>{ (porDia[t.fecha]=porDia[t.fecha]||[]).push(t); });
+  let celdas = '';
+  for(let i=0;i<offset;i++) celdas += `<div></div>`;
+  for(let d=1; d<=ultimoDia; d++){
+    const fecha = `${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    const tareasDia = porDia[fecha]||[];
+    const pendientes = tareasDia.filter(t=>!t.hecha);
+    let fondo = 'var(--bg2)';
+    if(pendientes.length){
+      let top = pendientes[0];
+      pendientes.forEach(t=>{ if((AGENDA_PRIORIDADES[t.prioridad]?.orden||0) > (AGENDA_PRIORIDADES[top.prioridad]?.orden||0)) top=t; });
+      fondo = AGENDA_PRIORIDADES[top.prioridad]?.bg || fondo;
+    }
+    const esHoy = fecha===hoy;
+    let marca = '';
+    if(tareasDia.length) marca = pendientes.length ? `<span style="font-size:.64rem;color:var(--txt2);font-weight:700">${pendientes.length}</span>` : `<span style="font-size:.7rem;color:var(--verde)">✓</span>`;
+    celdas += `<div onclick="agendaAbrirDia('${fecha}')" style="cursor:pointer;border-radius:8px;padding:7px 2px;min-height:50px;background:${fondo};border:${esHoy?'2px solid var(--verde)':'1px solid var(--border)'};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px">
+        <span style="font-size:.78rem;font-weight:${esHoy?800:400};color:var(--txt)">${d}</span>
+        ${marca}
+      </div>`;
+  }
+  cont.innerHTML = `<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;font-size:.66rem;color:var(--txt3);text-align:center;margin-bottom:4px">
+      <div>Lun</div><div>Mar</div><div>Mié</div><div>Jue</div><div>Vie</div><div>Sáb</div><div>Dom</div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px">${celdas}</div>`;
+}
+
+function agendaRenderDiaModal(){
+  const fecha = agendaDiaAbierto;
+  if(!fecha) return;
+  const [y,m,d] = fecha.split('-');
+  const titulo = document.getElementById('agenda-dia-titulo');
+  if(titulo) titulo.textContent = `${d}/${m}/${y}`;
+  const tareas = agendaMisTareas().filter(t=>t.fecha===fecha)
+    .sort((a,b)=> (a.hecha?1:0)-(b.hecha?1:0) || (AGENDA_PRIORIDADES[b.prioridad]?.orden||0)-(AGENDA_PRIORIDADES[a.prioridad]?.orden||0));
+  const lista = tareas.length ? tareas.map(t=>{
+    const pr = AGENDA_PRIORIDADES[t.prioridad] || AGENDA_PRIORIDADES.media;
+    return `<div style="display:flex;align-items:center;gap:8px;padding:8px 9px;border-radius:8px;background:${t.hecha?'var(--bg3)':pr.bg};margin-bottom:6px">
+        <input type="checkbox" ${t.hecha?'checked':''} onchange="agendaToggleHecha(${t.id})" style="width:17px;height:17px;cursor:pointer;flex-shrink:0">
+        <span style="flex:1;min-width:0;font-size:.85rem;overflow-wrap:anywhere;color:${t.hecha?'var(--txt3)':pr.fg};text-decoration:${t.hecha?'line-through':'none'}">${String(t.texto||'').replace(/</g,'&lt;')}</span>
+        <button onclick="agendaEliminarTarea(${t.id})" title="Eliminar" style="background:none;border:none;color:var(--txt3);cursor:pointer;font-size:.9rem;flex-shrink:0">&#10005;</button>
+      </div>`;
+  }).join('') : `<p style="color:var(--txt3);font-size:.82rem;text-align:center;margin:.8rem 0">Sin tareas este día todavía.</p>`;
+  const listaEl = document.getElementById('agenda-dia-lista');
+  if(listaEl) listaEl.innerHTML = lista;
+  const botonesEl = document.getElementById('agenda-nueva-prioridad-botones');
+  if(botonesEl){
+    botonesEl.innerHTML = Object.keys(AGENDA_PRIORIDADES).map(k=>{
+      const pr = AGENDA_PRIORIDADES[k];
+      const sel = agendaNuevaPrioridad===k;
+      return `<button type="button" onclick="agendaSetNuevaPrioridad('${k}')" style="flex:1;padding:7px 3px;border-radius:7px;font-size:.72rem;font-weight:700;cursor:pointer;border:2px solid ${sel?pr.fg:'transparent'};background:${pr.bg};color:${pr.fg}">${pr.label}</button>`;
+    }).join('');
+  }
+  const modal = document.getElementById('modal-agenda-dia');
+  if(modal) modal.style.display='flex';
 }
 
 function claveDestino(nombre){
@@ -11254,10 +11584,13 @@ function destinosKmOrdenados(){
 //  La cuenta es: (km + kmExtra) x 2  x  $/km  +  recargo%
 // ═══════════════════════════════════════════════════════════════════════════
 const FLETE_KM_BASE = {
-  pesada:  3400,   // $ por km, equipo pesado
-  liviana: 3000,   // $ por km, equipo liviano
-  kmExtra: 5,      // km que se suman a cada tramo
-  recargo: 25      // % sobre el total
+  pesada:  3400,   // $ por km, equipo pesado (Rosso)
+  liviana: 3000,   // $ por km, equipo liviano (Rosso)
+  kmExtra: 5,      // km que se suman a cada tramo (compartido entre Rosso y Zapater)
+  recargo: 25,     // % sobre el total (compartido entre Rosso y Zapater)
+  // Zapater "por km": en blanco a propósito, Mateo carga el valor real en Precios.
+  zapaterPesada:  0,
+  zapaterLiviana: 0
 };
 /* ── LA TABLA DE DESTINOS Y KM ──────────────────────────────────────────────
    Los km ya se venían aprendiendo solos (ver DESTINOS_KM): cada alquiler de Rosso
@@ -11355,7 +11688,8 @@ function setFleteKmParam(clave, val, input){
   FLETES_OVERRIDE.km[clave] = nuevo;
   guardarFletesOverride();
   const NOMBRE = { pesada:'Rosso por km — Pesada ($/km)', liviana:'Rosso por km — Liviana ($/km)',
-                   kmExtra:'Rosso por km — Km extra por tramo', recargo:'Rosso por km — Recargo (%)' };
+                   kmExtra:'Rosso por km — Km extra por tramo', recargo:'Rosso por km — Recargo (%)',
+                   zapaterPesada:'Zapater por km — Pesada ($/km)', zapaterLiviana:'Zapater por km — Liviana ($/km)' };
   registrarCambioPrecio('flete', 'rosso.km.'+clave, NOMBRE[clave]||clave, anterior, nuevo!=null?nuevo:FLETE_KM_BASE[clave]);
   avisarGuardado(input);
 }
@@ -11436,6 +11770,13 @@ function fleteRosso(tipo, destino){
   const ov = (FLETES_OVERRIDE.rosso && FLETES_OVERRIDE.rosso[tipo]) || {};
   return ov[destino]!=null ? ov[destino] : FLETES_BASE.rosso[tipo][destino];
 }
+// Mismo mecanismo que fleteRosso, para Zapater.
+function fleteZapater(tipo, destino){
+  const calc = calcularFleteFijo('zapater.'+tipo+'.'+destino);
+  if(calc != null) return calc;
+  const ov = (FLETES_OVERRIDE.zapater && FLETES_OVERRIDE.zapater[tipo]) || {};
+  return ov[destino]!=null ? ov[destino] : FLETES_BASE.zapater[tipo][destino];
+}
 function guardarFletesOverride(){
   localStorage.setItem('rtz_fletes_override', JSON.stringify(FLETES_OVERRIDE));
   sincronizarFirebase();
@@ -11459,6 +11800,16 @@ function poblarRossoSelect(selId, tipoSelId){
   const opts=[{v:String(r),t:'Rafaela — '+fmt(r)},{v:String(b)+'b',t:'Bella Italia — '+fmt(b)},{v:String(s)+'s',t:'Susana — '+fmt(s)}];
   sel.innerHTML='<option value="">Seleccioná destino</option>'+opts.map(o=>`<option value="${o.v}">${o.t}</option>`).join('');
 }
+// Mismo mecanismo que poblarRossoSelect, para Zapater.
+function poblarZapaterSelect(selId, tipoSelId){
+  const sel=document.getElementById(selId);
+  const tipoEl=document.getElementById(tipoSelId);
+  if(!sel || !tipoEl) return;
+  const tipo = tipoEl.value==='pesada' ? 'pesada' : 'liviana';
+  const r=fleteZapater(tipo,'rafaela'), b=fleteZapater(tipo,'bellaItalia'), s=fleteZapater(tipo,'susana');
+  const opts=[{v:String(r),t:'Rafaela — '+fmt(r)},{v:String(b)+'b',t:'Bella Italia — '+fmt(b)},{v:String(s)+'s',t:'Susana — '+fmt(s)}];
+  sel.innerHTML='<option value="">Seleccioná destino</option>'+opts.map(o=>`<option value="${o.v}">${o.t}</option>`).join('');
+}
 function poblarSelectsFlete(){
   poblarAlejandroSelect('alej-dest');
   poblarAlejandroSelect('alej-dest-liviano');
@@ -11466,6 +11817,8 @@ function poblarSelectsFlete(){
   poblarAlejandroSelect('alq2-alej-dest');
   poblarAlejandroSelect('cot2-alej-dest');
   poblarRossoSelect('rosso-dest','rosso-tipo');
+  poblarZapaterSelect('zapater-dest','zapater-tipo');
+  poblarZapaterSelect('alq-zapater-dest','alq-zapater-tipo');
   poblarRossoSelect('alq-rosso-dest','alq-rosso-tipo');
   poblarRossoSelect('alq2-rosso-dest','alq2-rosso-tipo');
   poblarRossoSelect('cot2-rosso-dest','cot2-rosso-tipo');
@@ -15199,6 +15552,7 @@ function guardarPresupuesto(c, dias, rangoFecha, fleteDescripcion){
   // próxima vez que se cotiza a ese mismo lugar. (Mateo, 2/12/26.)
   if(c.rossoModo==='km' && c.rossoKm && c.localidad) recordarDestinoKm(c.localidad, c.rossoKm);
   if(c.rossoModo2==='km' && c.rossoKm2 && c.localidad2) recordarDestinoKm(c.localidad2, c.rossoKm2);
+  if(c.zapaterModo==='km' && c.zapaterKm && c.localidad) recordarDestinoKm(c.localidad, c.zapaterKm);
   // Con paquetes no hay un período único. En el listado interno se guarda el más largo,
   // que es el que acompaña al importe mayor (ver subGuardado en cotizar()).
   const paqsGuardar = c.paquetes || [];
@@ -15393,6 +15747,11 @@ function cargarPresupuestoEnCotizador(c, presupId){
       toggleRossoModo();
       if(c.rossoModo==='km' && c.rossoKm) document.getElementById('rosso-km-val').value=c.rossoKm;
       if(c.rossoModo==='fijo' && c.fVal){ const s=document.getElementById('rosso-dest'); for(const o of s.options){ if(parseInt(o.value)===c.fVal){ s.value=o.value; break; } } }
+    } else if(c.fleteMode==='zapater'){
+      if(c.zapaterModo) document.getElementById('zapater-modo').value=c.zapaterModo;
+      toggleZapaterModo();
+      if(c.zapaterModo==='km' && c.zapaterKm) document.getElementById('zapater-km-val').value=c.zapaterKm;
+      if(c.zapaterModo==='fijo' && c.fVal){ const s=document.getElementById('zapater-dest'); for(const o of s.options){ if(parseInt(o.value)===c.fVal){ s.value=o.value; break; } } }
     }
   }
   if(c.fleteEspecial){
@@ -15702,6 +16061,11 @@ function convertirEnAlquiler(cotGuardada, presupId){
       toggleAlqRossoModo();
       if(c.rossoModo==='km' && c.rossoKm) document.getElementById('alq-rosso-km-val').value=c.rossoKm;
       if(c.rossoModo==='fijo' && c.fVal){ const s=document.getElementById('alq-rosso-dest'); for(let o of s.options){if(parseInt(o.value)===c.fVal){s.value=o.value;break;}} }
+    } else if(c.fleteMode==='zapater'){
+      if(c.zapaterModo) document.getElementById('alq-zapater-modo').value=c.zapaterModo;
+      toggleAlqZapaterModo();
+      if(c.zapaterModo==='km' && c.zapaterKm) document.getElementById('alq-zapater-km-val').value=c.zapaterKm;
+      if(c.zapaterModo==='fijo' && c.fVal){ const s=document.getElementById('alq-zapater-dest'); for(let o of s.options){if(parseInt(o.value)===c.fVal){s.value=o.value;break;}} }
     }
     if(c.localidad) document.getElementById('alq-localidad').value = c.localidad;
     if(c.extras && c.extras.length){
@@ -16795,6 +17159,34 @@ function sugerirKmPorLocalidad(){
   aviso.style.display='block';
   calcTotalAlq();
 }
+// Mismo mecanismo que marcarKmTocadosAMano/sugerirKmPorLocalidad, para Zapater.
+let kmTocadosAManoZapater = false;
+function marcarKmTocadosAManoZapater(){
+  kmTocadosAManoZapater = true;
+  const av=document.getElementById('alq-km-sugerido-zapater');
+  if(av) av.style.display='none';
+}
+function sugerirKmPorLocalidadZapater(){
+  const aviso = document.getElementById('alq-km-sugerido-zapater');
+  const campoKm = document.getElementById('alq-zapater-km-val');
+  if(!aviso || !campoKm) return;
+  const modoZapater = document.getElementById('alq-zapater-modo');
+  const esPorKm = alqFleteMode==='zapater' && modoZapater && modoZapater.value==='km';
+  if(!esPorKm){ aviso.style.display='none'; return; }
+  const loc = document.getElementById('alq-localidad').value;
+  const km = kmGuardadosDe(loc);
+  if(!km){ aviso.style.display='none'; return; }
+  if(kmTocadosAManoZapater && campoKm.value && parseFloat(campoKm.value)!==km){
+    aviso.innerHTML = `<span style="color:var(--txt2);font-weight:400">La última vez a ${DESTINOS_KM[claveDestino(loc)].nombre} fueron <b>${km} km</b>.</span>`;
+    aviso.style.display='block';
+    return;
+  }
+  campoKm.value = km;
+  const usos = DESTINOS_KM[claveDestino(loc)].usos||1;
+  aviso.innerHTML = `✓ ${km} km — como la${usos>1?'s '+usos+' veces':' vez'} anterior${usos>1?'es':''} a ${DESTINOS_KM[claveDestino(loc)].nombre}. Cambialo si este viaje es distinto.`;
+  aviso.style.display='block';
+  calcTotalAlq();
+}
 
 /* Mismo mecanismo que arriba (sugerirKmPorLocalidad), pero para cuando el km se carga
    ANTES de que exista el alquiler: en el Cotizador, al armar un presupuesto. Antes solo
@@ -16819,6 +17211,34 @@ function sugerirKmPorLocalidadCot(){
   const km = kmGuardadosDe(loc);
   if(!km){ aviso.style.display='none'; return; }
   if(kmTocadosAManoCot && campoKm.value && parseFloat(campoKm.value)!==km){
+    aviso.innerHTML = `<span style="color:var(--txt2);font-weight:400">La última vez a ${DESTINOS_KM[claveDestino(loc)].nombre} fueron <b>${km} km</b>.</span>`;
+    aviso.style.display='block';
+    return;
+  }
+  campoKm.value = km;
+  const usos = DESTINOS_KM[claveDestino(loc)].usos||1;
+  aviso.innerHTML = `✓ ${km} km — como la${usos>1?'s '+usos+' veces':' vez'} anterior${usos>1?'es':''} a ${DESTINOS_KM[claveDestino(loc)].nombre}. Cambialo si este viaje es distinto.`;
+  aviso.style.display='block';
+  cotizar();
+}
+// Mismo mecanismo que sugerirKmPorLocalidadCot/marcarKmTocadosAManoCot, para Zapater
+// (comparten la misma tabla DESTINOS_KM: es geografía real, no algo propio de cada fletero).
+let kmTocadosAManoCotZapater = false;
+function marcarKmTocadosAManoCotZapater(){
+  kmTocadosAManoCotZapater = true;
+  const av=document.getElementById('cot-km-sugerido-zapater');
+  if(av) av.style.display='none';
+}
+function sugerirKmPorLocalidadCotZapater(){
+  const aviso = document.getElementById('cot-km-sugerido-zapater');
+  const campoKm = document.getElementById('zapater-km-val');
+  if(!aviso || !campoKm) return;
+  const esPorKm = fleteMode==='zapater' && document.getElementById('zapater-modo').value==='km';
+  if(!esPorKm){ aviso.style.display='none'; return; }
+  const loc = document.getElementById('cot-localidad').value;
+  const km = kmGuardadosDe(loc);
+  if(!km){ aviso.style.display='none'; return; }
+  if(kmTocadosAManoCotZapater && campoKm.value && parseFloat(campoKm.value)!==km){
     aviso.innerHTML = `<span style="color:var(--txt2);font-weight:400">La última vez a ${DESTINOS_KM[claveDestino(loc)].nombre} fueron <b>${km} km</b>.</span>`;
     aviso.style.display='block';
     return;
@@ -16859,7 +17279,8 @@ function sugerirKmPorLocalidadCot2(){
 function actualizarCampoLocalidadAlq(sufijo){
   const modo = sufijo==='2' ? alqFleteMode2 : alqFleteMode;
   const rossoModoEl = document.getElementById('alq'+sufijo+'-rosso-modo');
-  const esManual = modo==='otro' || (modo==='rosso' && rossoModoEl && rossoModoEl.value==='km');
+  const zapaterModoEl = document.getElementById('alq'+sufijo+'-zapater-modo');
+  const esManual = modo==='otro' || (modo==='rosso' && rossoModoEl && rossoModoEl.value==='km') || (modo==='zapater' && zapaterModoEl && zapaterModoEl.value==='km');
   const inp=document.getElementById('alq'+sufijo+'-localidad');
   const lbl=document.getElementById('alq'+sufijo+'-localidad-label');
   if(!inp || !lbl) return;
@@ -17013,10 +17434,11 @@ function setFleteAlq(m){
   const esPesada = alqEquiposState.some(r=>r.eqId && (r.fleteGrupo||1)===1 && PESADAS.includes(EQUIPOS.find(e=>e.id===r.eqId)?.tipo));
   if(m==='alejandro'&&esPesada) return;
   alqFleteMode = m;
-  ['sin','alej','rosso','otro'].forEach(x=>document.getElementById('alq-rb-'+x).classList.remove('sel'));
-  document.getElementById('alq-rb-'+{sin:'sin',alejandro:'alej',rosso:'rosso',otro:'otro'}[m]).classList.add('sel');
+  ['sin','alej','rosso','zapater','otro'].forEach(x=>document.getElementById('alq-rb-'+x).classList.remove('sel'));
+  document.getElementById('alq-rb-'+{sin:'sin',alejandro:'alej',rosso:'rosso',zapater:'zapater',otro:'otro'}[m]).classList.add('sel');
   document.getElementById('alq-f-alej').style.display = m==='alejandro'?'block':'none';
   document.getElementById('alq-f-rosso').style.display = m==='rosso'?'block':'none';
+  document.getElementById('alq-f-zapater').style.display = m==='zapater'?'block':'none';
   document.getElementById('alq-f-otro').style.display = m==='otro'?'block':'none';
   document.getElementById('alq-localidad-box').style.display = (m==='sin')?'none':'block';
   document.getElementById('alq-extras-box').style.display = (m==='sin')?'none':'block';
@@ -17024,6 +17446,10 @@ function setFleteAlq(m){
   if(m==='rosso'){
     aplicarTipoRosso('alq-rosso-tipo', tiposGrupoAlq(1));
     updateAlqRossoDest();
+  }
+  if(m==='zapater'){
+    aplicarTipoRosso('alq-zapater-tipo', tiposGrupoAlq(1));
+    updateAlqZapaterDest();
   }
   calcTotalAlq();
 }
@@ -17038,6 +17464,18 @@ function toggleAlqRossoModo(){
 
 function updateAlqRossoDest(){
   poblarRossoSelect('alq-rosso-dest','alq-rosso-tipo');
+  calcTotalAlq();
+}
+// Mismo mecanismo que toggleAlqRossoModo/updateAlqRossoDest, para Zapater.
+function toggleAlqZapaterModo(){
+  const km = document.getElementById('alq-zapater-modo').value==='km';
+  document.getElementById('alq-zapater-fijo').style.display = km?'none':'block';
+  document.getElementById('alq-zapater-km').style.display = km?'block':'none';
+  actualizarCampoLocalidadAlq('');
+  calcTotalAlq();
+}
+function updateAlqZapaterDest(){
+  poblarZapaterSelect('alq-zapater-dest','alq-zapater-tipo');
   calcTotalAlq();
 }
 
@@ -17079,6 +17517,34 @@ function calcTotalAlq(){
             `<strong>= ${fmt(fVal)}</strong>`;
         dsd.innerHTML=fDesglose; dsd.style.display='block';
       } else { dsd.style.display='none'; }
+    }
+  } else if(alqFleteMode==='zapater'){
+    const dsdZ=document.getElementById('alq-zapater-km-desglose');
+    const modo=document.getElementById('alq-zapater-modo').value;
+    if(modo==='fijo'){
+      const dest=document.getElementById('alq-zapater-dest').value;
+      fVal=parseInt(dest)||0;
+      const sel=document.getElementById('alq-zapater-dest');
+      fLabel='Flete Zapater: '+(sel.options[sel.selectedIndex]?.text||'');
+      if(dsdZ) dsdZ.style.display='none';
+    } else {
+      const kmInput=parseFloat(document.getElementById('alq-zapater-km-val').value)||0;
+      const tipoKm=document.getElementById('alq-zapater-tipo').value;
+      const tkm=tipoKm==='pesada'?fleteKmParam('zapaterPesada'):fleteKmParam('zapaterLiviana');
+      if(kmInput){
+        const kmTotal=(kmInput+fleteKmParam('kmExtra'))*2;
+        const sinRecargo=kmTotal*tkm;
+        const conRecargo=sinRecargo*(1+fleteKmParam('recargo')/100);
+        fVal=Math.round(conRecargo);
+        fLabel=`Flete Zapater por km (${tipoKm})`;
+        fDesglose = esTallerVista()
+          ? `Traslado ida y vuelta: <strong>${fmt(fVal)}</strong>`
+          : `Google Maps: ${kmInput} km (un tramo) → total: ${kmTotal} km (ida y vuelta + ${fleteKmParam('kmExtra')} km extra c/tramo)<br>`+
+            `${kmTotal} km × ${fmt(tkm)}/km = ${fmt(sinRecargo)}<br>`+
+            `Recargo ${fleteKmParam('recargo')}%: ${fmt(conRecargo-sinRecargo)}<br>`+
+            `<strong>= ${fmt(fVal)}</strong>`;
+        if(dsdZ){ dsdZ.innerHTML=fDesglose; dsdZ.style.display='block'; }
+      } else if(dsdZ){ dsdZ.style.display='none'; }
     }
   } else if(alqFleteMode==='otro'){
     const nombre=document.getElementById('alq-otro-nombre').value.trim()||'Otro fletero';
@@ -17588,6 +18054,25 @@ async function guardarAlq(){
       recordarDestinoKm(localidad, kmInput);
     }
     fTransportista='Rosso';
+  } else if(alqFleteMode==='zapater'){
+    const modo=document.getElementById('alq-zapater-modo').value;
+    if(modo==='fijo'){
+      const dest=document.getElementById('alq-zapater-dest').value;
+      fVal=parseInt(dest)||0;
+      const sel=document.getElementById('alq-zapater-dest');
+      fLabel=sel.options[sel.selectedIndex]?.text||'';
+    } else {
+      const kmInput=parseFloat(document.getElementById('alq-zapater-km-val').value)||0;
+      const tipoKm=document.getElementById('alq-zapater-tipo').value;
+      const tkm=tipoKm==='pesada'?fleteKmParam('zapaterPesada'):fleteKmParam('zapaterLiviana');
+      const kmTotal=(kmInput+fleteKmParam('kmExtra'))*2;
+      const sinRecargo=kmTotal*tkm;
+      const conRecargo=sinRecargo*(1+fleteKmParam('recargo')/100);
+      fVal=Math.round(conRecargo);
+      fLabel=`Por km (${tipoKm}): ${kmInput} km × 2 (ida/vuelta) + ${fleteKmParam('kmExtra')} km extra c/tramo = ${kmTotal} km × ${fmt(tkm)}/km = ${fmt(sinRecargo)} + ${fleteKmParam('recargo')}% recargo = ${fmt(fVal)}`;
+      recordarDestinoKm(localidad, kmInput);
+    }
+    fTransportista='Zapater';
   } else if(alqFleteMode==='otro'){
     const nombreOtro=document.getElementById('alq-otro-nombre').value.trim()||'Fletero externo';
     fVal=parseFloat(document.getElementById('alq-otro-valor').value)||0;
@@ -17999,6 +18484,18 @@ function editarAlq(id){
         if(m) document.getElementById('alq-rosso-km-val').value = m[1].replace(',','.');
       } else {
         const sel=document.getElementById('alq-rosso-dest');
+        const opt=[...sel.options].find(o=>o.text===primero.fLabel);
+        if(opt) sel.value=opt.value;
+      }
+    } else if(primero.fleteMode==='zapater'){
+      const esKm = (primero.fLabel||'').startsWith('Por km');
+      if(esKm){
+        document.getElementById('alq-zapater-modo').value='km';
+        toggleAlqZapaterModo();
+        const m = /^Por km \([^)]+\): ([\d.,]+) km/.exec(primero.fLabel||'');
+        if(m) document.getElementById('alq-zapater-km-val').value = m[1].replace(',','.');
+      } else {
+        const sel=document.getElementById('alq-zapater-dest');
         const opt=[...sel.options].find(o=>o.text===primero.fLabel);
         if(opt) sel.value=opt.value;
       }
