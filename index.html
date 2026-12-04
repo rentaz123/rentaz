@@ -11602,6 +11602,10 @@ function agendaToggleHecha(id){
   if(agendaDiaAbierto) agendaRenderDiaModal();
 }
 async function agendaEliminarTarea(id){
+  // Taller marca hecha/no hecha nomás — borrar una tarea queda para quien la
+  // puede cargar (Mateo/Fabiana). El botón ya no se les muestra, esto es el
+  // freno de respaldo por si acaso. (Mateo, 4/12/26.)
+  if(usuarioAgenda()==='taller'){ alert('Esto lo puede borrar Mateo o Fabiana — vos podés marcarla como hecha.'); return; }
   if(!(await confirmSiNo('¿Eliminar esta tarea?',{si:'Eliminar',no:'Cancelar'}))) return;
   AGENDA_TAREAS = AGENDA_TAREAS.filter(x=>x.id!==id);
   guardarAgenda();
@@ -11786,7 +11790,6 @@ function renderAgendaTaller(){
           <div style="font-size:.88rem;overflow-wrap:anywhere;color:${t.hecha?'var(--txt3)':pr.fg};text-decoration:${t.hecha?'line-through':'none'};font-weight:600">${String(t.texto||'').replace(/</g,'&lt;')}</div>
           <div style="font-size:.7rem;color:var(--txt3);margin-top:1px">${pr.label}${quienPidio}${vieneDeAntes}</div>
         </div>
-        <button onclick="agendaEliminarTarea(${t.id})" title="Eliminar" style="background:none;border:none;color:var(--txt3);cursor:pointer;font-size:1rem;flex-shrink:0">&#10005;</button>
       </div>`;
   };
 
@@ -11833,7 +11836,7 @@ function agendaRenderDiaModal(){
     return `<div style="display:flex;align-items:center;gap:8px;padding:8px 9px;border-radius:8px;background:${t.hecha?'var(--bg3)':pr.bg};margin-bottom:6px">
         <input type="checkbox" ${t.hecha?'checked':''} onchange="agendaToggleHecha(${t.id})" style="width:17px;height:17px;cursor:pointer;flex-shrink:0">
         <span style="flex:1;min-width:0;font-size:.85rem;overflow-wrap:anywhere;color:${t.hecha?'var(--txt3)':pr.fg};text-decoration:${t.hecha?'line-through':'none'}">${String(t.texto||'').replace(/</g,'&lt;')}</span>
-        <button onclick="agendaEliminarTarea(${t.id})" title="Eliminar" style="background:none;border:none;color:var(--txt3);cursor:pointer;font-size:.9rem;flex-shrink:0">&#10005;</button>
+        ${usuarioAgenda()!=='taller'?`<button onclick="agendaEliminarTarea(${t.id})" title="Eliminar" style="background:none;border:none;color:var(--txt3);cursor:pointer;font-size:.9rem;flex-shrink:0">&#10005;</button>`:''}
       </div>`;
   }).join('') : `<p style="color:var(--txt3);font-size:.82rem;text-align:center;margin:.8rem 0">Sin tareas este día todavía.</p>`;
   const listaEl = document.getElementById('agenda-dia-lista');
