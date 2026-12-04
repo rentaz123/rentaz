@@ -846,6 +846,7 @@ if ('serviceWorker' in navigator) {
           <button onclick="cerrarMenuMas();abrirCambiarClave()">Cambiar mi contrase&ntilde;a</button>
           <button id="btn-backup" onclick="cerrarMenuMas();descargarBackup()">Bajar copia ahora</button>
           <button id="btn-permiso-taller" style="display:none" onclick="cerrarMenuMas();abrirPermisoTaller()">Permiso de taller (alquileres largos)</button>
+          <button id="btn-permiso-carga-alq" style="display:none" onclick="togglePermisoCargaAlquiler()">Permitir a taller/facturación cargar alquileres</button>
           <button id="btn-alinear-mant" style="display:none" onclick="cerrarMenuMas();alinearVencimientosMant()">Alinear vencimiento de las hojas</button>
           <button id="btn-faceid-menu" style="display:none" onclick="cerrarMenuMas();alternarFaceId()">Entrar con Face ID en este celular</button>
           <div style="height:1px;background:var(--border);margin:5px 8px"></div>
@@ -1366,6 +1367,13 @@ if ('serviceWorker' in navigator) {
     <div class="screen" id="screen-agenda" style="max-width:540px">
       <div class="sec-title">Agenda</div>
       <div class="sec-sub" id="agenda-sec-sub">Tus tareas — esta agenda es privada, nadie más la ve</div>
+      <!-- Solo Mateo/Fabiana (ver renderAgenda): para mirar su propia agenda o la de
+           taller, con el mismo calendario — pedido 4/12/26: "quiero poder ver lo que
+           le cargo a taller y cómo viene su agenda, si van tildando o no las cosas". -->
+      <div id="agenda-tabs" class="rb-group" style="display:none;margin:.8rem 0 0">
+        <button class="rb sel" id="agenda-tab-mi" onclick="agendaSetVerUsuario('mi')">Mi agenda</button>
+        <button class="rb" id="agenda-tab-taller" onclick="agendaSetVerUsuario('taller')">Agenda de taller</button>
+      </div>
       <!-- Vista calendario (todos menos taller): mes completo, se toca un día para ver/cargar. -->
       <div id="agenda-mes-nav" style="display:flex;align-items:center;justify-content:space-between;margin:1rem 0 .8rem">
         <button class="btn-lim" style="width:auto;padding:6px 14px" onclick="agendaCambiarMes(-1)">◂</button>
@@ -3403,7 +3411,8 @@ const SB_CONFIGS = [
   { clave:'AGENDA_TAREAS',    get:()=>AGENDA_TAREAS,    set:v=>AGENDA_TAREAS=v },
   { clave:'CONTRATO_CFG',     get:()=>CONTRATO_CFG,     set:v=>CONTRATO_CFG=v },
   { clave:'EQ_MANTENIMIENTO', get:()=>EQ_MANTENIMIENTO, set:v=>EQ_MANTENIMIENTO=v },
-  { clave:'PERMISO_TALLER',   get:()=>PERMISO_TALLER,   set:v=>PERMISO_TALLER=v }
+  { clave:'PERMISO_TALLER',   get:()=>PERMISO_TALLER,   set:v=>PERMISO_TALLER=v },
+  { clave:'PERMISO_CARGA_ALQUILER', get:()=>PERMISO_CARGA_ALQUILER, set:v=>PERMISO_CARGA_ALQUILER=v }
 ];
 
 // ── Foto de lo ultimo que sabemos que quedo guardado ──────────────────────
@@ -3536,7 +3545,8 @@ function estadoCompleto(){
     FICHAS_TECNICAS: typeof FICHAS_TECNICAS!=='undefined'?FICHAS_TECNICAS:{},
     CONTRATO_CFG: typeof CONTRATO_CFG!=='undefined'?CONTRATO_CFG:{},
     EQ_MANTENIMIENTO: typeof EQ_MANTENIMIENTO!=='undefined'?EQ_MANTENIMIENTO:{},
-    PERMISO_TALLER: typeof PERMISO_TALLER!=='undefined'?PERMISO_TALLER:{}
+    PERMISO_TALLER: typeof PERMISO_TALLER!=='undefined'?PERMISO_TALLER:{},
+    PERMISO_CARGA_ALQUILER: typeof PERMISO_CARGA_ALQUILER!=='undefined'?PERMISO_CARGA_ALQUILER:{}
   };
 }
 
@@ -3622,8 +3632,10 @@ function aplicarEstadoRemoto(estado, esSincroTiempoReal){
   if(estado.CONTRATO_CFG) CONTRATO_CFG = estado.CONTRATO_CFG;
   if(estado.EQ_MANTENIMIENTO) EQ_MANTENIMIENTO = estado.EQ_MANTENIMIENTO;
   if(estado.PERMISO_TALLER) PERMISO_TALLER = estado.PERMISO_TALLER;
+  if(estado.PERMISO_CARGA_ALQUILER) PERMISO_CARGA_ALQUILER = estado.PERMISO_CARGA_ALQUILER;
   localStorage.setItem('rtz_contrato_cfg', JSON.stringify(CONTRATO_CFG));
   localStorage.setItem('rtz_permiso_taller', JSON.stringify(PERMISO_TALLER));
+  localStorage.setItem('rtz_permiso_carga_alq', JSON.stringify(PERMISO_CARGA_ALQUILER));
   localStorage.setItem('rtz_eqmantenimiento', JSON.stringify(EQ_MANTENIMIENTO));
   localStorage.setItem('rtz_fichas', JSON.stringify(FICHAS_TECNICAS));
   localStorage.setItem('rtz_precios_override', JSON.stringify(PRECIOS_OVERRIDE));
@@ -5859,8 +5871,68 @@ function guardarPermisoTaller(){
   aplicarRestriccionesRol();
   renderDashboard();
   alert(on
-    ? `Listo. Taller ya tiene el Cotizador y puede cargar alquileres de hasta ${n} día${n!==1?'s':''}.\n\nVa a quedar un recuadro arriba a la derecha, al lado de los tres puntitos, para que te acuerdes de apagarlo cuando vuelvas.`
-    : `Listo. Taller vuelve a cargar hasta ${TOPE_DIAS_TALLER} día o alquileres abiertos, y se le saca el Cotizador.`);
+    ? `Listo. Taller puede cargar alquileres de hasta ${n} día${n!==1?'s':''}.\n\nVa a quedar un recuadro arriba a la derecha, al lado de los tres puntitos, para que te acuerdes de apagarlo cuando vuelvas.`
+    : `Listo. Taller vuelve a cargar hasta ${TOPE_DIAS_TALLER} día o alquileres abiertos.`);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   PERMISO PARA CARGAR ALQUILERES NUEVOS (Mateo, 4/12/26): "vamos a volver a
+   como estaba... taller no podía cargar un alquiler" + "con el usuario de
+   Walter quiero hacer lo mismo... cuando yo me tome vacaciones quiero darle
+   acceso a ambos para cargar alquileres".
+
+   Apagado por default: ni taller ni facturación (Walter) ven el botón "+
+   Nuevo alquiler", ni pueden convertir una solicitud en espera en alquiler
+   directo — solo Mateo carga alquileres nuevos. Prendiéndolo (desde "Más
+   opciones", solo Mateo puede) se lo habilita a los dos juntos, para cubrir
+   mientras Mateo no está. Siguen pudiendo, con esto apagado: ver la lista de
+   alquileres, el calendario, cargar una cotización, cargar solicitudes, y
+   trabajar en la Planilla Rivadavia — nada de eso se toca.
+
+   Ojo: esto es DISTINTO del permiso de arriba (alquileresLargos), que es
+   sobre cuántos DÍAS puede cargar taller cuando sí tiene el permiso de abajo
+   prendido — quedan los dos por separado a propósito.
+   ══════════════════════════════════════════════════════════════════════════ */
+let PERMISO_CARGA_ALQUILER = JSON.parse(localStorage.getItem('rtz_permiso_carga_alq') || 'null')
+  || {on:false, prendidoPor:'', prendidoEn:null};
+function guardarPermisoCargaAlquiler(){
+  localStorage.setItem('rtz_permiso_carga_alq', JSON.stringify(PERMISO_CARGA_ALQUILER));
+  sincronizarFirebase();
+}
+// El único lugar que decide si un rol puede CREAR un alquiler nuevo. Mateo y
+// cualquier otro rol que no sea taller/facturación (ej: Paloma) siempre pueden.
+function puedeCargarAlquiler(){
+  if(ROL_ACTUAL!=='taller' && ROL_ACTUAL!=='facturacion') return true;
+  return !!(PERMISO_CARGA_ALQUILER && PERMISO_CARGA_ALQUILER.on);
+}
+async function togglePermisoCargaAlquiler(){
+  if(!esMateo()){ alert('Este permiso lo manejás vos.'); return; }
+  cerrarMenuMas();
+  const estaPrendido = !!(PERMISO_CARGA_ALQUILER && PERMISO_CARGA_ALQUILER.on);
+  const on = !estaPrendido;
+  const msg = on
+    ? '¿Permitir que taller y facturación (Walter) puedan cargar alquileres nuevos?\n\nPensado para cuando vos no estás (ej: vacaciones). Acordate de apagarlo cuando vuelvas.'
+    : '¿Volver a dejar que solo vos cargues alquileres nuevos?\n\nTaller y facturación van a seguir viendo la lista, el calendario, cotizando y cargando solicitudes — solo se les saca "+ Nuevo alquiler".';
+  if(!(await confirmSiNo(msg, {si: on?'Sí, permitir':'Sí, volver a limitar', no:'Cancelar'}))) return;
+  PERMISO_CARGA_ALQUILER = on
+    ? {on:true, prendidoPor:nombreUsuarioActual(), prendidoEn:Date.now()}
+    : {on:false, prendidoPor:'', prendidoEn:null};
+  marcarAccionUndo(on?'Permitir a taller y facturación cargar alquileres':'Volver a limitar quién carga alquileres', 'home');
+  guardarPermisoCargaAlquiler();
+  aplicarRestriccionesRol();
+  actualizarMenuPermisoCargaAlquiler();
+  renderDashboard();
+  alert(on
+    ? 'Listo. Taller y facturación ya pueden cargar alquileres nuevos.'
+    : 'Listo. Volvieron a quedar sin poder cargar alquileres nuevos — solo vos.');
+}
+function actualizarMenuPermisoCargaAlquiler(){
+  const btn = document.getElementById('btn-permiso-carga-alq');
+  if(!btn) return;
+  const on = !!(PERMISO_CARGA_ALQUILER && PERMISO_CARGA_ALQUILER.on);
+  btn.textContent = on
+    ? 'Permiso de cargar alquileres: PRENDIDO (tocar para apagar)'
+    : 'Permitir a taller/facturación cargar alquileres';
 }
 
 // Taller anota los datos de un cliente que pide un alquiler de más de
@@ -6314,6 +6386,7 @@ async function eliminarSolicitudEspera(id){
 // el alquiler, para no dar por hecho que se completó si se cierra el modal sin guardar).
 function cargarAlquilerDesdeSolicitudEspera(id){
   const s=SOLICITUDES_ESPERA.find(x=>x.id===id); if(!s) return;
+  if(!puedeCargarAlquiler()){ alert('No podés cargar un alquiler nuevo — avisale a Mateo para que lo cargue él, o que te habilite el permiso.'); return; }
   abrirModalAlq();
   // Se setea DESPUÉS de abrirModalAlq() porque esa función resetea este flag a null al
   // abrir cualquier alquiler nuevo — si esto se guarda con éxito, guardarAlq() marca ESTA
@@ -6647,24 +6720,18 @@ function entrarAlApp(){
   renderEq();renderCl();initCal();renderDashboard();poblarLocalidadesDatalist();poblarSelectsFlete();
   if(ROL_ACTUAL==='admin' || ROL_ACTUAL==='facturacion' || ROL_ACTUAL==='taller') pedirPermisoNotificaciones();
 }
-// Los usuarios de taller solo ven: Inicio (panel simplificado, sin montos),
-// Cotizador, Equipos, Clientes, Alquileres, Control y Precios (solo día +
-// fletes). No ven Calendario ni Reportes, y nada del panel financiero.
-// Taller ya no cotiza: toma el pedido como SOLICITUD y la oficina sigue. El precio
-// diario se lo pueden decir al cliente mirando Precios, que si ven.
+// Los usuarios de taller ven: Inicio (panel simplificado, sin montos), Agenda,
+// Calendario, Cotizador, Equipos, Clientes, Alquileres (solo para VER la lista —
+// cargar uno nuevo lo bloquea puedeCargarAlquiler), Solicitudes, Control, Precios
+// (solo día + fletes) y Planilla Rivadavia. No ven Reportes ni el panel financiero.
 // histmaq (la hoja de vida de una máquina) sí la ve taller: es su propio trabajo
 // anotado. Lo único que no ve de ahí es el costo — eso se filtra adentro.
-const PANTALLAS_TALLER = ['home','agenda','calendario','equipos','histmaq','clientes','alquileres','solicitudes','control','precios','rivadavia'];
-/* Mientras está prendido el permiso temporal (ver PERMISO_TALLER), taller suma el
-   Cotizador: si no está Mateo, tienen que poder cotizar un viaje afuera sin llamarlo.
-   Va con el MISMO interruptor que los alquileres largos a propósito — una sola cosa
-   para apagar al volver, en vez de dos que se pueden olvidar por la mitad.
-   Lo que NO se les habilita es el precio especial: cotizan a tarifa de lista. */
-const PANTALLAS_TALLER_EXTRA = ['cotizador'];
+// Cotizador quedó permanente acá (Mateo, 4/12/26: "pueden cargar una cotización" es
+// algo que taller sigue pudiendo hacer siempre, ya no depende del permiso de abajo).
+// Cargar el precio especial sigue sin habilitárseles: cotizan a tarifa de lista.
+const PANTALLAS_TALLER = ['home','agenda','calendario','cotizador','equipos','histmaq','clientes','alquileres','solicitudes','control','precios','rivadavia'];
 function pantallasDeTaller(){
-  return (PERMISO_TALLER && PERMISO_TALLER.alquileresLargos)
-    ? PANTALLAS_TALLER.concat(PANTALLAS_TALLER_EXTRA)
-    : PANTALLAS_TALLER;
+  return PANTALLAS_TALLER;
 }
 // Cambia la vista a la de otro usuario. Solo funciona si el que esta conectado
 // de verdad es Mateo: aunque alguien lo llame a mano desde la consola, si no es
@@ -6794,6 +6861,13 @@ function aplicarRestriccionesRol(){
   // Facturación no tiene acceso a Reportes por el momento.
   const navReportes=document.getElementById('nav-reportes');
   if(navReportes) navReportes.style.display = esFacturacion ? 'none' : navReportes.style.display;
+  // Cargar un alquiler NUEVO: apagado por default para taller y facturación —
+  // ver PERMISO_CARGA_ALQUILER/puedeCargarAlquiler. Siguen viendo la lista, el
+  // calendario, cotizando y cargando solicitudes; solo se les saca el botón.
+  const puedeCargar = puedeCargarAlquiler();
+  const btnNuevoAlq=document.getElementById('btn-nuevo-alq');
+  if(btnNuevoAlq) btnNuevoAlq.style.display = puedeCargar ? '' : 'none';
+  actualizarMenuPermisoCargaAlquiler();
   // Un grupo cuyas pantallas están todas ocultas se esconde entero, para que no
   // queden cabeceras que no llevan a ningún lado.
   Object.keys(GRUPOS_NAV).forEach(id=>{
@@ -6821,6 +6895,8 @@ function aplicarRestriccionesRol(){
   // El permiso de taller lo maneja solo Mateo.
   const btnPerm=document.getElementById('btn-permiso-taller');
   if(btnPerm) btnPerm.style.display = esMateo() ? 'block' : 'none';
+  const btnPermCarga=document.getElementById('btn-permiso-carga-alq');
+  if(btnPermCarga) btnPermCarga.style.display = esMateo() ? 'block' : 'none';
   // Alinear los vencimientos de las hojas es una decision de Mateo: toca TODA la flota.
   const btnAlin=document.getElementById('btn-alinear-mant');
   if(btnAlin) btnAlin.style.display = esMateo() ? 'block' : 'none';
@@ -7137,7 +7213,7 @@ function goTo(s){
     }, 60);
   }
   if(s==='home')renderDashboard();
-  if(s==='agenda')renderAgenda();
+  if(s==='agenda'){ agendaVerUsuario=null; renderAgenda(); } // arranca siempre en "Mi agenda"
   if(s==='impuestos')renderDashboard();
   // goTo() no dibujaba la pantalla de alquileres (lo hace el propio botón de
   // filtro), así que los números de las solapas nunca se actualizaban al entrar.
@@ -11451,8 +11527,16 @@ const AGENDA_PRIORIDADES = {
 // terminaba mostrando las tareas de Mateo con el nombre de Walter puesto
 // arriba. (Mateo, 4/12/26, lo encontró probando "ver como Walter".)
 function usuarioAgenda(){ return VIENDO_COMO || usuarioReal() || ROL_ACTUAL || ''; }
+// A quién le estoy mirando la agenda AHORA: normalmente la propia, salvo que
+// Mateo o Fabiana hayan tocado la pestaña "Agenda de taller" — ver
+// agendaSetVerUsuario(). Esto es de LECTURA/escritura de la vista; usuarioAgenda()
+// sigue siendo "quién soy yo" para permisos y para anotar creadoPor.
+let agendaVerUsuario = null; // null = la propia; 'taller' = la de taller (oversight)
+function agendaUsuarioEfectivo(){
+  return (agendaVerUsuario==='taller' && puedeAsignarATaller()) ? 'taller' : usuarioAgenda();
+}
 function agendaMisTareas(){
-  const u = usuarioAgenda();
+  const u = agendaUsuarioEfectivo();
   return (AGENDA_TAREAS||[]).filter(t=>t.usuario===u);
 }
 function guardarAgenda(){
@@ -11470,7 +11554,11 @@ function renderDashMiAgenda(){
   const cont = document.getElementById('dash-mi-agenda-container');
   if(!card || !badge || !cont) return;
   const hoy = hoyISO();
-  const pendientes = (typeof agendaMisTareas==='function' ? agendaMisTareas() : [])
+  // Ojo: SIEMPRE la propia, nunca la de taller aunque Mateo/Fabiana hayan dejado
+  // abierta la pestaña "Agenda de taller" — por eso filtra por usuarioAgenda()
+  // directo y no por agendaMisTareas()/agendaUsuarioEfectivo().
+  const propio = usuarioAgenda();
+  const pendientes = (AGENDA_TAREAS||[]).filter(t=>t.usuario===propio)
     .filter(t=>!t.hecha && t.fecha<=hoy)
     .sort((a,b)=> (AGENDA_PRIORIDADES[b.prioridad]?.orden||0)-(AGENDA_PRIORIDADES[a.prioridad]?.orden||0) || a.fecha.localeCompare(b.fecha));
   card.style.display = pendientes.length ? 'block' : 'none';
@@ -11544,21 +11632,45 @@ function agendaCerrarDia(){
 }
 function agendaSetNuevaPrioridad(p){ agendaNuevaPrioridad=p; agendaRenderDiaModal(); }
 function agendaSetNuevoDestino(d){ agendaNuevoDestino=d; agendaRenderDiaModal(); }
+// Mateo/Fabiana, mirando la agenda DE TALLER (ver agendaSetVerUsuario): toda
+// tarea nueva cargada ahí es, obviamente, para taller — no hace falta elegir.
 function agendaAgregarDesdeModal(){
   const inp = document.getElementById('agenda-nueva-texto');
   const texto = (inp.value||'').trim();
   if(!texto || !agendaDiaAbierto) return;
-  const paraTaller = puedeAsignarATaller() && agendaNuevoDestino==='taller';
+  const viendoTaller = agendaVerUsuario==='taller' && puedeAsignarATaller();
+  const paraTaller = viendoTaller || (puedeAsignarATaller() && agendaNuevoDestino==='taller');
   agendaAgregarTarea(agendaDiaAbierto, texto, agendaNuevaPrioridad, paraTaller?'taller':null);
   inp.value='';
   agendaRenderDiaModal();
   renderAgenda();
 }
+// Cambia entre "mi agenda" y "la agenda de taller" — solo Mateo/Fabiana lo ven
+// (pedido 4/12/26: "quiero poder ver lo que le cargo a taller y cómo viene su
+// agenda, si van tildando o no las cosas"). Mismo calendario, otros datos.
+function agendaSetVerUsuario(v){
+  agendaVerUsuario = (v==='taller' && puedeAsignarATaller()) ? 'taller' : null;
+  agendaCerrarDia();
+  renderAgenda();
+}
 
 function renderAgenda(){
   // Taller tiene una vista aparte (lista del día, sin calendario) — ver
-  // renderAgendaTaller. El resto de los usuarios sigue con el mes completo.
+  // renderAgendaTaller. El resto de los usuarios sigue con el mes completo,
+  // ya sea mirando la propia o (Mateo/Fabiana) la de taller.
   const esVistaTaller = usuarioAgenda()==='taller';
+  if(esVistaTaller) agendaVerUsuario = null; // a taller esta pestaña no le aplica
+  const tabsEl=document.getElementById('agenda-tabs');
+  if(tabsEl){
+    const mostrarTabs = !esVistaTaller && puedeAsignarATaller();
+    tabsEl.style.display = mostrarTabs ? 'flex' : 'none';
+    if(mostrarTabs){
+      const btnMi=document.getElementById('agenda-tab-mi'), btnTaller=document.getElementById('agenda-tab-taller');
+      if(btnMi) btnMi.classList.toggle('sel', agendaVerUsuario!=='taller');
+      if(btnTaller) btnTaller.classList.toggle('sel', agendaVerUsuario==='taller');
+    }
+  }
+  const viendoAgendaDeTaller = !esVistaTaller && agendaVerUsuario==='taller' && puedeAsignarATaller();
   const navEl=document.getElementById('agenda-mes-nav'), gridEl=document.getElementById('agenda-grid'),
         leyEl=document.getElementById('agenda-leyenda'), tallerEl=document.getElementById('agenda-taller-vista'),
         subEl=document.getElementById('agenda-sec-sub');
@@ -11568,7 +11680,9 @@ function renderAgenda(){
   if(tallerEl) tallerEl.style.display = esVistaTaller?'block':'none';
   if(subEl) subEl.textContent = esVistaTaller
     ? 'Lo que hay que hacer hoy — lo que no se termina pasa solo al día siguiente'
-    : 'Tus tareas — esta agenda es privada, nadie más la ve';
+    : (viendoAgendaDeTaller
+        ? 'Lo que le cargaste a taller — se ve si lo van tildando o no'
+        : 'Tus tareas — esta agenda es privada, nadie más la ve');
   if(esVistaTaller){ renderAgendaTaller(); return; }
 
   const cont = document.getElementById('agenda-grid');
@@ -11698,7 +11812,9 @@ function agendaRenderDiaModal(){
   if(listaEl) listaEl.innerHTML = lista;
   const destinoEl = document.getElementById('agenda-nuevo-destino-botones');
   if(destinoEl){
-    if(puedeAsignarATaller()){
+    // Si ya se está mirando la agenda de taller (pestaña "Agenda de taller"), el
+    // selector sobra: lo que se carga ahí es obviamente para taller.
+    if(puedeAsignarATaller() && agendaVerUsuario!=='taller'){
       destinoEl.style.display = 'flex';
       const op = (val,label)=>{
         const sel = agendaNuevoDestino===val;
@@ -23114,7 +23230,7 @@ function renderSolicitudesEspera(){
             renglón en vez de desbordar. El margin-top:0 anula el de la clase, que
             descolocaba estos botones respecto del verde. */''}
       ${s.estado==='pendiente'?`<div style="display:flex;flex-wrap:wrap;gap:6px;width:100%">
-        <button onclick="cargarAlquilerDesdeSolicitudEspera(${s.id})" class="btn-nuevo" style="flex:1 1 150px;padding:6px 10px;font-size:.78rem">Cargar alquiler</button>
+        ${puedeCargarAlquiler()?`<button onclick="cargarAlquilerDesdeSolicitudEspera(${s.id})" class="btn-nuevo" style="flex:1 1 150px;padding:6px 10px;font-size:.78rem">Cargar alquiler</button>`:''}
         <button onclick="marcarSolicitudEsperaAtendida(${s.id})" class="btn-lim" style="flex:1 1 130px;width:auto;margin-top:0;padding:6px 10px;font-size:.78rem">Marcar atendida</button>
         <button onclick="marcarSolicitudEsperaPerdida(${s.id})" class="btn-lim" style="flex:1 1 170px;width:auto;margin-top:0;padding:6px 10px;font-size:.78rem;color:var(--rojo)">Se cubrió por otro medio</button>
       </div>`:''}
