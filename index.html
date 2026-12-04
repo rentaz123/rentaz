@@ -1351,17 +1351,37 @@ if ('serviceWorker' in navigator) {
          pastel según la prioridad (ver AGENDA_PRIORIDADES). -->
     <div class="screen" id="screen-agenda" style="max-width:540px">
       <div class="sec-title">Agenda</div>
-      <div class="sec-sub">Tus tareas — esta agenda es privada, nadie más la ve</div>
-      <div style="display:flex;align-items:center;justify-content:space-between;margin:1rem 0 .8rem">
+      <div class="sec-sub" id="agenda-sec-sub">Tus tareas — esta agenda es privada, nadie más la ve</div>
+      <!-- Vista calendario (todos menos taller): mes completo, se toca un día para ver/cargar. -->
+      <div id="agenda-mes-nav" style="display:flex;align-items:center;justify-content:space-between;margin:1rem 0 .8rem">
         <button class="btn-lim" style="width:auto;padding:6px 14px" onclick="agendaCambiarMes(-1)">◂</button>
         <div id="agenda-mes-label" style="font-weight:700;font-size:.95rem;color:var(--txt)"></div>
         <button class="btn-lim" style="width:auto;padding:6px 14px" onclick="agendaCambiarMes(1)">▸</button>
       </div>
       <div id="agenda-grid"></div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:1rem;font-size:.72rem;color:var(--txt2)">
+      <div id="agenda-leyenda" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:1rem;font-size:.72rem;color:var(--txt2)">
         <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:3px;background:#fde2e1;display:inline-block"></span>Urgente</span>
         <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:3px;background:#fef2d0;display:inline-block"></span>Importante</span>
         <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:3px;background:#e0f3e6;display:inline-block"></span>Puede esperar</span>
+      </div>
+      <!-- Vista de taller (Mateo, 4/12/26): "lista de tareas para el día en orden de
+           importancia... lo que no se va haciendo pasa automáticamente al día siguiente".
+           Sin calendario — Alejandro/Alex no necesitan navegar meses, solo ver qué hay
+           que hacer HOY. Lo no terminado de días anteriores sube solo a esta lista (no
+           hay que mover nada a mano) y queda arriba de todo para que no se acumule sin
+           que se note. Mateo y Fabiana cargan tareas acá mismo desde su propia agenda
+           (ver el selector "Para mí / Para taller" en el modal del día). -->
+      <div id="agenda-taller-vista" style="display:none">
+        <div id="agenda-taller-lista"></div>
+        <div style="border-top:1px solid var(--border);margin-top:1.1rem;padding-top:.9rem">
+          <label class="flabel">Agregar tarea para hoy</label>
+          <!-- Este campo y los botones de abajo son HTML fijo, no se vuelven a dibujar
+               nunca: si redibujaran el input cada vez (como la lista de arriba), tocar
+               una prioridad borraría lo que ya se había escrito. -->
+          <input type="text" id="agenda-taller-texto" placeholder="Ej: Cambiar aceite autoelevador" style="margin-bottom:.6rem" onkeydown="if(event.key==='Enter')agendaTallerAgregar()">
+          <div id="agenda-taller-prioridad-botones" style="display:flex;gap:6px;margin-bottom:.7rem"></div>
+          <button class="btn-nuevo" style="width:100%;padding:9px" onclick="agendaTallerAgregar()">+ Agregar tarea</button>
+        </div>
       </div>
     </div>
 
@@ -1376,6 +1396,9 @@ if ('serviceWorker' in navigator) {
         <div style="border-top:1px solid var(--border);padding-top:.9rem">
           <label class="flabel">Nueva tarea</label>
           <input type="text" id="agenda-nueva-texto" placeholder="Ej: Llamar a Transportes Pérez" style="margin-bottom:.6rem" onkeydown="if(event.key==='Enter')agendaAgregarDesdeModal()">
+          <!-- Solo Mateo y Fabiana la ven (ver agendaRenderDiaModal): para cargarle una
+               tarea directo a la lista del día de taller, en vez de a la propia. -->
+          <div id="agenda-nuevo-destino-botones" style="display:none;gap:6px;margin-bottom:.6rem"></div>
           <div id="agenda-nueva-prioridad-botones" style="display:flex;gap:6px;margin-bottom:.7rem"></div>
           <button class="btn-nuevo" style="width:100%;padding:9px" onclick="agendaAgregarDesdeModal()">+ Agregar tarea</button>
         </div>
@@ -11417,10 +11440,14 @@ function guardarAgenda(){
   localStorage.setItem('rtz_agenda', JSON.stringify(AGENDA_TAREAS));
   sincronizarFirebase();
 }
-function agendaAgregarTarea(fecha, texto, prioridad){
+// paraUsuario: normalmente queda vacío (la tarea es de quien la carga). Mateo y
+// Fabiana pueden pasar 'taller' acá para que la tarea aparezca directo en la
+// lista del día de taller en vez de en la propia — ver agendaSetNuevoDestino.
+function agendaAgregarTarea(fecha, texto, prioridad, paraUsuario){
   texto = (texto||'').trim();
   if(!texto) return;
-  AGENDA_TAREAS.unshift({id:Date.now(), usuario:usuarioAgenda(), fecha, texto, prioridad:prioridad||'media', hecha:false, creadoEn:Date.now()});
+  const quien = usuarioAgenda();
+  AGENDA_TAREAS.unshift({id:Date.now(), usuario:paraUsuario||quien, creadoPor:quien, fecha, texto, prioridad:prioridad||'media', hecha:false, creadoEn:Date.now()});
   guardarAgenda();
 }
 function agendaToggleHecha(id){
@@ -11441,6 +11468,12 @@ async function agendaEliminarTarea(id){
 let agendaMesVisible = hoyISO().slice(0,7); // 'YYYY-MM'
 let agendaDiaAbierto = null;                // 'YYYY-MM-DD' o null
 let agendaNuevaPrioridad = 'media';
+// Solo lo usan Mateo y Fabiana (ver agendaRenderDiaModal): 'mi' = para la propia
+// agenda, 'taller' = que aparezca en la lista del día de taller.
+let agendaNuevoDestino = 'mi';
+// Quién puede cargarle tareas a taller — pedido expreso: "mi usuario y el de
+// Fabiana" (nadie más, ni Paloma ni Walter).
+function puedeAsignarATaller(){ const u=usuarioAgenda(); return u==='mateo' || u==='fabiana'; }
 
 function agendaCambiarMes(delta){
   const [y,m] = agendaMesVisible.split('-').map(Number);
@@ -11451,6 +11484,7 @@ function agendaCambiarMes(delta){
 function agendaAbrirDia(fecha){
   agendaDiaAbierto = fecha;
   agendaNuevaPrioridad = 'media';
+  agendaNuevoDestino = 'mi';
   agendaRenderDiaModal();
 }
 function agendaCerrarDia(){
@@ -11459,17 +11493,34 @@ function agendaCerrarDia(){
   renderAgenda();
 }
 function agendaSetNuevaPrioridad(p){ agendaNuevaPrioridad=p; agendaRenderDiaModal(); }
+function agendaSetNuevoDestino(d){ agendaNuevoDestino=d; agendaRenderDiaModal(); }
 function agendaAgregarDesdeModal(){
   const inp = document.getElementById('agenda-nueva-texto');
   const texto = (inp.value||'').trim();
   if(!texto || !agendaDiaAbierto) return;
-  agendaAgregarTarea(agendaDiaAbierto, texto, agendaNuevaPrioridad);
+  const paraTaller = puedeAsignarATaller() && agendaNuevoDestino==='taller';
+  agendaAgregarTarea(agendaDiaAbierto, texto, agendaNuevaPrioridad, paraTaller?'taller':null);
   inp.value='';
   agendaRenderDiaModal();
   renderAgenda();
 }
 
 function renderAgenda(){
+  // Taller tiene una vista aparte (lista del día, sin calendario) — ver
+  // renderAgendaTaller. El resto de los usuarios sigue con el mes completo.
+  const esVistaTaller = usuarioAgenda()==='taller';
+  const navEl=document.getElementById('agenda-mes-nav'), gridEl=document.getElementById('agenda-grid'),
+        leyEl=document.getElementById('agenda-leyenda'), tallerEl=document.getElementById('agenda-taller-vista'),
+        subEl=document.getElementById('agenda-sec-sub');
+  if(navEl) navEl.style.display = esVistaTaller?'none':'flex';
+  if(gridEl) gridEl.style.display = esVistaTaller?'none':'block';
+  if(leyEl) leyEl.style.display = esVistaTaller?'none':'flex';
+  if(tallerEl) tallerEl.style.display = esVistaTaller?'block':'none';
+  if(subEl) subEl.textContent = esVistaTaller
+    ? 'Lo que hay que hacer hoy — lo que no se termina pasa solo al día siguiente'
+    : 'Tus tareas — esta agenda es privada, nadie más la ve';
+  if(esVistaTaller){ renderAgendaTaller(); return; }
+
   const cont = document.getElementById('agenda-grid');
   const lbl = document.getElementById('agenda-mes-label');
   if(!cont || !lbl) return;
@@ -11507,6 +11558,76 @@ function renderAgenda(){
     <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px">${celdas}</div>`;
 }
 
+// ── VISTA DE TALLER: lista del día, sin calendario ──────────────────────────
+// "lo que no se va haciendo en el día pasa automáticamente al día siguiente" —
+// no hay que mover nada a mano: la lista de HOY se arma con todo lo pendiente
+// cuya fecha ya llegó o pasó (fecha<=hoy), así una tarea de ayer sin terminar
+// sigue apareciendo sola, arriba de todo (ver el conteo de atrasadas abajo).
+let agendaTallerPrioridad = 'media';
+function agendaTallerSetPrioridad(p){ agendaTallerPrioridad=p; renderAgendaTaller(); }
+function agendaTallerAgregar(){
+  const inp = document.getElementById('agenda-taller-texto');
+  const texto = (inp.value||'').trim();
+  if(!texto) return;
+  agendaAgregarTarea(hoyISO(), texto, agendaTallerPrioridad);
+  inp.value='';
+  renderAgendaTaller();
+}
+function renderAgendaTaller(){
+  const cont = document.getElementById('agenda-taller-lista');
+  if(!cont) return;
+  const hoy = hoyISO();
+  const todas = agendaMisTareas();
+  const pendientes = todas.filter(t=>!t.hecha && t.fecha<=hoy)
+    .sort((a,b)=> (AGENDA_PRIORIDADES[b.prioridad]?.orden||0)-(AGENDA_PRIORIDADES[a.prioridad]?.orden||0) || a.fecha.localeCompare(b.fecha));
+  const atrasadas = pendientes.filter(t=>t.fecha<hoy);
+  const hechasHoy = todas.filter(t=>t.hecha && t.fecha===hoy);
+
+  const NOMBRE_CORTO = {mateo:'Mateo', fabiana:'Fabiana'};
+  const filaTarea = (t)=>{
+    const pr = AGENDA_PRIORIDADES[t.prioridad] || AGENDA_PRIORIDADES.media;
+    const quienPidio = (t.creadoPor && t.creadoPor!=='taller' && NOMBRE_CORTO[t.creadoPor]) ? ` · pidió ${NOMBRE_CORTO[t.creadoPor]}` : '';
+    const vieneDeAntes = t.fecha<hoy ? ` · <span style="color:#a85d58;font-weight:700">atrasada</span>` : '';
+    return `<div style="display:flex;align-items:center;gap:9px;padding:9px;border-radius:9px;background:${t.hecha?'var(--bg3)':pr.bg};margin-bottom:6px">
+        <input type="checkbox" ${t.hecha?'checked':''} onchange="agendaToggleHecha(${t.id})" style="width:19px;height:19px;cursor:pointer;flex-shrink:0">
+        <div style="flex:1;min-width:0">
+          <div style="font-size:.88rem;overflow-wrap:anywhere;color:${t.hecha?'var(--txt3)':pr.fg};text-decoration:${t.hecha?'line-through':'none'};font-weight:600">${String(t.texto||'').replace(/</g,'&lt;')}</div>
+          <div style="font-size:.7rem;color:var(--txt3);margin-top:1px">${pr.label}${quienPidio}${vieneDeAntes}</div>
+        </div>
+        <button onclick="agendaEliminarTarea(${t.id})" title="Eliminar" style="background:none;border:none;color:var(--txt3);cursor:pointer;font-size:1rem;flex-shrink:0">&#10005;</button>
+      </div>`;
+  };
+
+  const avisoAtrasadas = atrasadas.length
+    ? `<div style="font-size:.78rem;font-weight:700;color:#a85d58;background:#fde2e1;border-radius:8px;padding:7px 10px;margin-bottom:.8rem">⚠ ${atrasadas.length} tarea${atrasadas.length!==1?'s':''} atrasada${atrasadas.length!==1?'s':''} de días anteriores — van primero en la lista.</div>`
+    : '';
+
+  const listaHtml = pendientes.length
+    ? pendientes.map(filaTarea).join('')
+    : `<p style="color:var(--txt3);font-size:.85rem;text-align:center;margin:1rem 0">No hay tareas pendientes. ¡Al día!</p>`;
+
+  const hechasHtml = hechasHoy.length
+    ? `<div style="margin-top:1rem">
+        <div style="font-size:.74rem;font-weight:700;color:var(--txt3);text-transform:uppercase;letter-spacing:.04em;margin-bottom:.4rem">Hechas hoy (${hechasHoy.length})</div>
+        ${hechasHoy.map(filaTarea).join('')}
+      </div>`
+    : '';
+
+  cont.innerHTML = `${avisoAtrasadas}${listaHtml}${hechasHtml}`;
+
+  // Los botones de prioridad del formulario de agregar viven en su propio
+  // contenedor fijo (ver HTML de screen-agenda) — se redibujan acá para marcar
+  // cuál está elegida, pero sin tocar el input de texto de al lado.
+  const botonesEl = document.getElementById('agenda-taller-prioridad-botones');
+  if(botonesEl){
+    botonesEl.innerHTML = Object.keys(AGENDA_PRIORIDADES).map(k=>{
+      const pr = AGENDA_PRIORIDADES[k];
+      const sel = agendaTallerPrioridad===k;
+      return `<button type="button" onclick="agendaTallerSetPrioridad('${k}')" style="flex:1;padding:7px 3px;border-radius:7px;font-size:.72rem;font-weight:700;cursor:pointer;border:2px solid ${sel?pr.fg:'transparent'};background:${pr.bg};color:${pr.fg}">${pr.label}</button>`;
+    }).join('');
+  }
+}
+
 function agendaRenderDiaModal(){
   const fecha = agendaDiaAbierto;
   if(!fecha) return;
@@ -11525,6 +11646,19 @@ function agendaRenderDiaModal(){
   }).join('') : `<p style="color:var(--txt3);font-size:.82rem;text-align:center;margin:.8rem 0">Sin tareas este día todavía.</p>`;
   const listaEl = document.getElementById('agenda-dia-lista');
   if(listaEl) listaEl.innerHTML = lista;
+  const destinoEl = document.getElementById('agenda-nuevo-destino-botones');
+  if(destinoEl){
+    if(puedeAsignarATaller()){
+      destinoEl.style.display = 'flex';
+      const op = (val,label)=>{
+        const sel = agendaNuevoDestino===val;
+        return `<button type="button" onclick="agendaSetNuevoDestino('${val}')" style="flex:1;padding:6px 4px;border-radius:7px;font-size:.72rem;font-weight:700;cursor:pointer;border:2px solid ${sel?'var(--verde)':'var(--border)'};background:${sel?'var(--verde)22':'var(--bg2)'};color:${sel?'var(--verde)':'var(--txt2)'}">${label}</button>`;
+      };
+      destinoEl.innerHTML = op('mi','Para mí') + op('taller','Para taller');
+    } else {
+      destinoEl.style.display = 'none';
+    }
+  }
   const botonesEl = document.getElementById('agenda-nueva-prioridad-botones');
   if(botonesEl){
     botonesEl.innerHTML = Object.keys(AGENDA_PRIORIDADES).map(k=>{
