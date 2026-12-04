@@ -913,6 +913,20 @@ if ('serviceWorker' in navigator) {
            vacío cuando no hay ninguna, así el panel no se ensucia. -->
       <div id="dash-puesta-al-dia"></div>
 
+      <!-- MI AGENDA (Mateo, 4/12/26): "para que lo vean como ven lo de los equipos" —
+           mismo mecanismo que "Para entregar"/"Para retirar", para que las tareas
+           pendientes (las propias, o las que Mateo/Fabiana le cargaron a taller) queden
+           a la vista apenas se entra a la app, sin tener que ir a buscarlas a Agenda.
+           Se esconde entera si no hay nada pendiente — ver renderDashMiAgenda(). -->
+      <div class="dash-collapse" id="dc-mi-agenda" style="display:none">
+        <button class="dash-collapse-header" id="dch-mi-agenda" onclick="toggleDashCollapse('miAgenda')">
+          <span class="dc-title">Mi agenda</span>
+          <span class="dc-badge" id="dc-badge-mi-agenda"></span>
+          <span class="dc-arrow">▾</span>
+        </button>
+        <div class="dash-collapse-body" id="dash-mi-agenda-container" style="display:none"></div>
+      </div>
+
       <!-- ══ EL ORDEN DEL INICIO ══════════════════════════════════════════════
            Pedido de Mateo el 11/11/26: "primero que todo se tiene que ver los
            alquileres". Antes lo primero que aparecía era lo que estaba mal
@@ -8007,6 +8021,7 @@ function badgeDash(id, n){
 function renderDashboard(){
   autoMarcarPendientesDeRetiro();
   actualizarFranjaTaller();
+  renderDashMiAgenda();
   const admExtraVenc=document.getElementById('dash-admin-extra-venc');
   if(admExtraVenc) admExtraVenc.style.display = ROL_ACTUAL==='taller' ? 'none' : '';
   // Las vendidas no cuentan en "total flota" ni en disponibles (ver equipoDeBaja).
@@ -8705,7 +8720,7 @@ function irAlPanelDeInicio(key, id){
 }
 
 // ── Ventanas rebatibles del dashboard ──────────────────────────
-const dashCollapseIds={revtrim:'revtrim',libreocupada:'libreocupada',mantvence:'mantvence',horaspend:'horaspend',paraEntregar:'para-entregar',paraRetirar:'para-retirar',vuelvenHoy:'vuelven-hoy',liberaSemana:'libera-semana',problemas:'problemas',solEspera:'sol-espera',solicitudes:'solicitudes',cobropend:'cobropend',fechasrotas:'fechasrotas',segcotiz:'segcotiz',presuptaller:'presuptaller',contratosListos:'contratos-listos',alqHoy:'alq-hoy',alqSemana:'alq-semana',cargadoHoy:'cargado-hoy',vencHoy:'venc-hoy',vencSemana:'venc-semana',vencOtros:'venc-otros',impVencHoy:'imp-venc-hoy',impPagados:'imp-pagados',ppPendientes:'pp-pendientes',ppPagados:'pp-pagados',ppEnviados:'pp-enviados'};
+const dashCollapseIds={revtrim:'revtrim',libreocupada:'libreocupada',mantvence:'mantvence',horaspend:'horaspend',paraEntregar:'para-entregar',paraRetirar:'para-retirar',vuelvenHoy:'vuelven-hoy',liberaSemana:'libera-semana',problemas:'problemas',solEspera:'sol-espera',solicitudes:'solicitudes',cobropend:'cobropend',fechasrotas:'fechasrotas',segcotiz:'segcotiz',presuptaller:'presuptaller',contratosListos:'contratos-listos',alqHoy:'alq-hoy',alqSemana:'alq-semana',cargadoHoy:'cargado-hoy',vencHoy:'venc-hoy',vencSemana:'venc-semana',vencOtros:'venc-otros',impVencHoy:'imp-venc-hoy',impPagados:'imp-pagados',ppPendientes:'pp-pendientes',ppPagados:'pp-pagados',ppEnviados:'pp-enviados',miAgenda:'mi-agenda'};
 // ── TODAS LAS VENTANAS DEL INICIO ARRANCAN CERRADAS ───────────────────────
 // Antes seis arrancaban abiertas (horómetros, mantenimiento, cobro pendiente, fechas
 // rotas, máquinas trabadas, solicitudes). Entrar a la app era caer sobre dos o tres
@@ -8718,7 +8733,7 @@ const dashCollapseIds={revtrim:'revtrim',libreocupada:'libreocupada',mantvence:'
 //
 // La excepción sigue siendo "Vencidos y vence hoy" de Impuestos y Servicios, que no
 // está en el Inicio: vive en su propia pantalla y ahí sí conviene verlo abierto.
-let dashCollapseOpen={revtrim:false,libreocupada:false,mantvence:false,horaspend:false,paraEntregar:false,paraRetirar:false,vuelvenHoy:false,liberaSemana:false,problemas:false,solEspera:false,solicitudes:false,cobropend:false,fechasrotas:false,segcotiz:false,presuptaller:false,contratosListos:false,alqHoy:false,alqSemana:false,cargadoHoy:false,vencHoy:false,vencSemana:false,vencOtros:false,impVencHoy:true,impPagados:false,ppPendientes:false,ppPagados:false,ppEnviados:false};
+let dashCollapseOpen={revtrim:false,libreocupada:false,mantvence:false,horaspend:false,paraEntregar:false,paraRetirar:false,vuelvenHoy:false,liberaSemana:false,problemas:false,solEspera:false,solicitudes:false,cobropend:false,fechasrotas:false,segcotiz:false,presuptaller:false,contratosListos:false,alqHoy:false,alqSemana:false,cargadoHoy:false,vencHoy:false,vencSemana:false,vencOtros:false,impVencHoy:true,impPagados:false,ppPendientes:false,ppPagados:false,ppEnviados:false,miAgenda:false};
 function applyDashCollapseState(key){
   const id=dashCollapseIds[key];
   const header=document.getElementById('dch-'+id);
@@ -11443,6 +11458,37 @@ function agendaMisTareas(){
 function guardarAgenda(){
   localStorage.setItem('rtz_agenda', JSON.stringify(AGENDA_TAREAS));
   sincronizarFirebase();
+  renderDashMiAgenda();
+}
+// La tarjeta de Inicio (mismo patrón que "Para entregar"/"Para retirar"): queda a la
+// vista apenas se abre la app, sin tener que entrar a Agenda. Cuenta lo pendiente de
+// HOY y lo atrasado de días anteriores (igual criterio que renderAgendaTaller), y se
+// pinta de rojo si hay algo Urgente para que no se pierda entre el resto.
+function renderDashMiAgenda(){
+  const card = document.getElementById('dc-mi-agenda');
+  const badge = document.getElementById('dc-badge-mi-agenda');
+  const cont = document.getElementById('dash-mi-agenda-container');
+  if(!card || !badge || !cont) return;
+  const hoy = hoyISO();
+  const pendientes = (typeof agendaMisTareas==='function' ? agendaMisTareas() : [])
+    .filter(t=>!t.hecha && t.fecha<=hoy)
+    .sort((a,b)=> (AGENDA_PRIORIDADES[b.prioridad]?.orden||0)-(AGENDA_PRIORIDADES[a.prioridad]?.orden||0) || a.fecha.localeCompare(b.fecha));
+  card.style.display = pendientes.length ? 'block' : 'none';
+  if(!pendientes.length) return;
+  const hayUrgente = pendientes.some(t=>t.prioridad==='alta');
+  badge.textContent = pendientes.length;
+  card.style.borderColor = hayUrgente ? 'var(--rojo)' : '';
+  cont.innerHTML = pendientes.map(t=>{
+    const pr = AGENDA_PRIORIDADES[t.prioridad] || AGENDA_PRIORIDADES.media;
+    const atrasada = t.fecha<hoy ? ' · <span style="color:var(--rojo);font-weight:700">atrasada</span>' : '';
+    return `<div class="pago-item" style="cursor:pointer" onclick="goTo('agenda')">
+        <div style="width:11px;height:11px;border-radius:50%;background:${pr.fg};flex-shrink:0"></div>
+        <div class="pago-info">
+          <div class="pago-concepto">${String(t.texto||'').replace(/</g,'&lt;')}</div>
+          <div class="pago-meta">${pr.label}${atrasada}</div>
+        </div>
+      </div>`;
+  }).join('');
 }
 // paraUsuario: normalmente queda vacío (la tarea es de quien la carga). Mateo y
 // Fabiana pueden pasar 'taller' acá para que la tarea aparezca directo en la
