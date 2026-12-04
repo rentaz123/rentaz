@@ -11431,7 +11431,11 @@ const AGENDA_PRIORIDADES = {
 // mail/rol corresponde (MAIL_POR_USUARIO). Taller comparte un solo usuario
 // entre Alejandro y Alex — para la agenda eso está bien: es "la libreta del
 // taller", no de cada persona física.
-function usuarioAgenda(){ return localStorage.getItem('rtz_user') || ROL_ACTUAL || ''; }
+// Si Mateo está "viendo como" otro usuario (VIENDO_COMO), la agenda tiene que
+// mostrar la de ESE usuario, no la propia de Mateo — si no, "ver como Walter"
+// terminaba mostrando las tareas de Mateo con el nombre de Walter puesto
+// arriba. (Mateo, 4/12/26, lo encontró probando "ver como Walter".)
+function usuarioAgenda(){ return VIENDO_COMO || usuarioReal() || ROL_ACTUAL || ''; }
 function agendaMisTareas(){
   const u = usuarioAgenda();
   return (AGENDA_TAREAS||[]).filter(t=>t.usuario===u);
