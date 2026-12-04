@@ -11594,9 +11594,22 @@ function agendaAgregarTarea(fecha, texto, prioridad, paraUsuario){
   AGENDA_TAREAS.unshift({id:Date.now(), usuario:paraUsuario||quien, creadoPor:quien, fecha, texto, prioridad:prioridad||'media', hecha:false, creadoEn:Date.now()});
   guardarAgenda();
 }
+// Al marcar hecha, queda quién y a qué hora (nombreUsuarioActual() ya devuelve
+// Alejandro/Alex cuando es taller — ver TALLER_RESPONSABLE), y se puede dejar
+// una observación de lo que se hizo — pedido 4/12/26: "quiero un detalle de a
+// qué hora se marcó, quién lo marcó, que puedan cargar una observación".
 function agendaToggleHecha(id){
   const t = AGENDA_TAREAS.find(x=>x.id===id); if(!t) return;
   t.hecha = !t.hecha;
+  if(t.hecha){
+    t.hechaPor = nombreUsuarioActual() || '';
+    t.hechaEn = Date.now();
+    const obs = (prompt('¿Alguna observación de lo que hiciste? (opcional, dejalo vacío si no hace falta)', t.observacion||'')||'').trim();
+    t.observacion = obs;
+  } else {
+    t.hechaPor = '';
+    t.hechaEn = null;
+  }
   guardarAgenda();
   renderAgenda();
   if(agendaDiaAbierto) agendaRenderDiaModal();
@@ -11784,11 +11797,17 @@ function renderAgendaTaller(){
     const pr = AGENDA_PRIORIDADES[t.prioridad] || AGENDA_PRIORIDADES.media;
     const quienPidio = (t.creadoPor && t.creadoPor!=='taller' && NOMBRE_CORTO[t.creadoPor]) ? ` · pidió ${NOMBRE_CORTO[t.creadoPor]}` : '';
     const vieneDeAntes = t.fecha<hoy ? ` · <span style="color:#a85d58;font-weight:700">atrasada</span>` : '';
+    // Quién y a qué hora la marcó hecha, y la observación si dejó una.
+    const detalleHecha = t.hecha
+      ? ` · ${t.hechaPor?'hecho por '+t.hechaPor:'hecho'}${t.hechaEn?' a las '+new Date(t.hechaEn).toTimeString().slice(0,5):''}`
+      : '';
+    const obsHtml = (t.hecha && t.observacion) ? `<div style="font-size:.72rem;color:var(--txt2);margin-top:3px;font-style:italic">"${String(t.observacion).replace(/</g,'&lt;')}"</div>` : '';
     return `<div style="display:flex;align-items:center;gap:9px;padding:9px;border-radius:9px;background:${t.hecha?'var(--bg3)':pr.bg};margin-bottom:6px">
         <input type="checkbox" ${t.hecha?'checked':''} onchange="agendaToggleHecha(${t.id})" style="width:19px;height:19px;cursor:pointer;flex-shrink:0">
         <div style="flex:1;min-width:0">
           <div style="font-size:.88rem;overflow-wrap:anywhere;color:${t.hecha?'var(--txt3)':pr.fg};text-decoration:${t.hecha?'line-through':'none'};font-weight:600">${String(t.texto||'').replace(/</g,'&lt;')}</div>
-          <div style="font-size:.7rem;color:var(--txt3);margin-top:1px">${pr.label}${quienPidio}${vieneDeAntes}</div>
+          <div style="font-size:.7rem;color:var(--txt3);margin-top:1px">${pr.label}${quienPidio}${vieneDeAntes}${detalleHecha}</div>
+          ${obsHtml}
         </div>
       </div>`;
   };
@@ -11833,9 +11852,20 @@ function agendaRenderDiaModal(){
     .sort((a,b)=> (a.hecha?1:0)-(b.hecha?1:0) || (AGENDA_PRIORIDADES[b.prioridad]?.orden||0)-(AGENDA_PRIORIDADES[a.prioridad]?.orden||0));
   const lista = tareas.length ? tareas.map(t=>{
     const pr = AGENDA_PRIORIDADES[t.prioridad] || AGENDA_PRIORIDADES.media;
+    // Quién y a qué hora la marcó hecha, y la observación si dejó una — mismo
+    // detalle que en la lista de taller (ver renderAgendaTaller), acá es donde
+    // Mateo/Fabiana lo ven cuando miran la agenda de taller.
+    const detalleHecha = t.hecha
+      ? `<div style="font-size:.7rem;color:var(--txt3);margin-top:2px">${t.hechaPor?'Hecho por '+t.hechaPor:'Hecho'}${t.hechaEn?' a las '+new Date(t.hechaEn).toTimeString().slice(0,5):''}</div>`
+      : '';
+    const obsHtml = (t.hecha && t.observacion) ? `<div style="font-size:.74rem;color:var(--txt2);margin-top:2px;font-style:italic">"${String(t.observacion).replace(/</g,'&lt;')}"</div>` : '';
     return `<div style="display:flex;align-items:center;gap:8px;padding:8px 9px;border-radius:8px;background:${t.hecha?'var(--bg3)':pr.bg};margin-bottom:6px">
         <input type="checkbox" ${t.hecha?'checked':''} onchange="agendaToggleHecha(${t.id})" style="width:17px;height:17px;cursor:pointer;flex-shrink:0">
-        <span style="flex:1;min-width:0;font-size:.85rem;overflow-wrap:anywhere;color:${t.hecha?'var(--txt3)':pr.fg};text-decoration:${t.hecha?'line-through':'none'}">${String(t.texto||'').replace(/</g,'&lt;')}</span>
+        <div style="flex:1;min-width:0">
+          <div style="font-size:.85rem;overflow-wrap:anywhere;color:${t.hecha?'var(--txt3)':pr.fg};text-decoration:${t.hecha?'line-through':'none'}">${String(t.texto||'').replace(/</g,'&lt;')}</div>
+          ${detalleHecha}
+          ${obsHtml}
+        </div>
         ${usuarioAgenda()!=='taller'?`<button onclick="agendaEliminarTarea(${t.id})" title="Eliminar" style="background:none;border:none;color:var(--txt3);cursor:pointer;font-size:.9rem;flex-shrink:0">&#10005;</button>`:''}
       </div>`;
   }).join('') : `<p style="color:var(--txt3);font-size:.82rem;text-align:center;margin:.8rem 0">Sin tareas este día todavía.</p>`;
