@@ -1374,6 +1374,12 @@ if ('serviceWorker' in navigator) {
         <button class="rb sel" id="agenda-tab-mi" onclick="agendaSetVerUsuario('mi')">Mi agenda</button>
         <button class="rb" id="agenda-tab-taller" onclick="agendaSetVerUsuario('taller')">Agenda de taller</button>
       </div>
+      <!-- Solo taller: alternar entre la lista simple de "Hoy" y el calendario del mes
+           (para ver tareas cargadas para más adelante, ej. a 15 días — Mateo, 4/12/26). -->
+      <div id="agenda-taller-tabs" class="rb-group" style="display:none;margin:.8rem 0 0">
+        <button class="rb sel" id="agenda-taller-tab-hoy" onclick="agendaSetTallerModo('hoy')">Hoy</button>
+        <button class="rb" id="agenda-taller-tab-cal" onclick="agendaSetTallerModo('calendario')">Calendario</button>
+      </div>
       <!-- Vista calendario (todos menos taller): mes completo, se toca un día para ver/cargar. -->
       <div id="agenda-mes-nav" style="display:flex;align-items:center;justify-content:space-between;margin:1rem 0 .8rem">
         <button class="btn-lim" style="width:auto;padding:6px 14px" onclick="agendaCambiarMes(-1)">◂</button>
@@ -7213,7 +7219,7 @@ function goTo(s){
     }, 60);
   }
   if(s==='home')renderDashboard();
-  if(s==='agenda'){ agendaVerUsuario=null; renderAgenda(); } // arranca siempre en "Mi agenda"
+  if(s==='agenda'){ agendaVerUsuario=null; agendaTallerModo='hoy'; renderAgenda(); } // arranca siempre en "Mi agenda"/"Hoy"
   if(s==='impuestos')renderDashboard();
   // goTo() no dibujaba la pantalla de alquileres (lo hace el propio botón de
   // filtro), así que los números de las solapas nunca se actualizaban al entrar.
@@ -11654,15 +11660,26 @@ function agendaSetVerUsuario(v){
   renderAgenda();
 }
 
+// Taller, además de la lista de "Hoy" (que no se mueve de ahí), ahora también
+// puede pasar a un calendario del mes — pedido 4/12/26: "quiero que vean un
+// calendario, dijimos que le puedo anotar una tarea de acá a 15 días" (si
+// solo tiene la lista de HOY, una tarea cargada para dentro de 15 días es
+// invisible para ellos hasta que llegue ese día). Arranca en "Hoy" siempre:
+// es lo que importa resolver apenas se abre la app.
+let agendaTallerModo = 'hoy'; // 'hoy' | 'calendario'
+function agendaSetTallerModo(m){ agendaTallerModo = m; renderAgenda(); }
+
 function renderAgenda(){
-  // Taller tiene una vista aparte (lista del día, sin calendario) — ver
-  // renderAgendaTaller. El resto de los usuarios sigue con el mes completo,
-  // ya sea mirando la propia o (Mateo/Fabiana) la de taller.
-  const esVistaTaller = usuarioAgenda()==='taller';
-  if(esVistaTaller) agendaVerUsuario = null; // a taller esta pestaña no le aplica
+  // Taller por default ve la lista del día (ver renderAgendaTaller), pero puede
+  // pasar al mismo calendario que usan Mateo/Fabiana. El resto de los usuarios
+  // siempre ve el calendario, ya sea mirando la propia agenda o (Mateo/Fabiana)
+  // la de taller.
+  const esTaller = usuarioAgenda()==='taller';
+  if(esTaller) agendaVerUsuario = null; // a taller esta pestaña (Mi agenda/De taller) no le aplica
+  const esVistaTaller = esTaller && agendaTallerModo==='hoy';
   const tabsEl=document.getElementById('agenda-tabs');
   if(tabsEl){
-    const mostrarTabs = !esVistaTaller && puedeAsignarATaller();
+    const mostrarTabs = !esTaller && puedeAsignarATaller();
     tabsEl.style.display = mostrarTabs ? 'flex' : 'none';
     if(mostrarTabs){
       const btnMi=document.getElementById('agenda-tab-mi'), btnTaller=document.getElementById('agenda-tab-taller');
@@ -11670,7 +11687,16 @@ function renderAgenda(){
       if(btnTaller) btnTaller.classList.toggle('sel', agendaVerUsuario==='taller');
     }
   }
-  const viendoAgendaDeTaller = !esVistaTaller && agendaVerUsuario==='taller' && puedeAsignarATaller();
+  const tabsTallerEl=document.getElementById('agenda-taller-tabs');
+  if(tabsTallerEl){
+    tabsTallerEl.style.display = esTaller ? 'flex' : 'none';
+    if(esTaller){
+      const btnHoy=document.getElementById('agenda-taller-tab-hoy'), btnCal=document.getElementById('agenda-taller-tab-cal');
+      if(btnHoy) btnHoy.classList.toggle('sel', agendaTallerModo==='hoy');
+      if(btnCal) btnCal.classList.toggle('sel', agendaTallerModo==='calendario');
+    }
+  }
+  const viendoAgendaDeTaller = !esTaller && agendaVerUsuario==='taller' && puedeAsignarATaller();
   const navEl=document.getElementById('agenda-mes-nav'), gridEl=document.getElementById('agenda-grid'),
         leyEl=document.getElementById('agenda-leyenda'), tallerEl=document.getElementById('agenda-taller-vista'),
         subEl=document.getElementById('agenda-sec-sub');
@@ -11680,9 +11706,11 @@ function renderAgenda(){
   if(tallerEl) tallerEl.style.display = esVistaTaller?'block':'none';
   if(subEl) subEl.textContent = esVistaTaller
     ? 'Lo que hay que hacer hoy — lo que no se termina pasa solo al día siguiente'
-    : (viendoAgendaDeTaller
-        ? 'Lo que le cargaste a taller — se ve si lo van tildando o no'
-        : 'Tus tareas — esta agenda es privada, nadie más la ve');
+    : (esTaller
+        ? 'Calendario de tus tareas — tocá un día para verlas o cargar una nueva'
+        : (viendoAgendaDeTaller
+            ? 'Lo que le cargaste a taller — se ve si lo van tildando o no'
+            : 'Tus tareas — esta agenda es privada, nadie más la ve'));
   if(esVistaTaller){ renderAgendaTaller(); return; }
 
   const cont = document.getElementById('agenda-grid');
