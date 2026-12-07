@@ -1011,6 +1011,20 @@ if ('serviceWorker' in navigator) {
       </div>
 
       <!-- Para retirar (equipos con retiro confirmado pero todavía no retirados físicamente) -->
+      <!-- Confirmar retiro con el cliente (Mateo, 7/12/26): "estaría bueno hacer un paso
+           previo de confirmación" — antes de que taller vea el equipo en "Para retirar" y
+           salga a buscarlo, alguien de oficina llama al cliente para confirmar que de
+           verdad terminó de usarlo. Ver autoMarcarPendientesDeRetiro / confirmarRetiroConCliente.
+           No la ve taller (no es su decisión) ni facturación (mismo criterio que Solicitudes). -->
+      <div class="dash-collapse" id="dc-confirmar-retiro" style="border-color:#e5a83b">
+        <button class="dash-collapse-header" id="dch-confirmar-retiro" onclick="toggleDashCollapse('confirmarRetiro')" style="color:#b3791f">
+          <span class="dc-title">Confirmar retiro con el cliente</span>
+          <span class="dc-badge" id="dc-badge-confirmar-retiro" style="background:#e5a83b;color:#fff"></span>
+          <span class="dc-arrow">▾</span>
+        </button>
+        <div class="dash-collapse-body" id="dash-confirmar-retiro-container" style="display:none"></div>
+      </div>
+
       <div class="dash-collapse" id="dc-para-retirar" style="border-color:var(--rojo)">
         <button class="dash-collapse-header" id="dch-para-retirar" onclick="toggleDashCollapse('paraRetirar')" style="color:var(--rojo)">
           <span class="dc-title">Para retirar (taller)</span>
@@ -8322,6 +8336,23 @@ function renderDashboard(){
       </div>`).join('')
     : '';
 
+  // Confirmar retiro con el cliente: llegó la fecha de fin pero todavía nadie llamó al
+  // cliente para confirmar que de verdad terminó de usarlo — no la ve taller (ver
+  // confirmarRetiroConCliente / autoMarcarPendientesDeRetiro).
+  const confirmarRetiroList=esTallerVista() ? [] : ALQUILERES.filter(a=>a.retiroAConfirmar).sort((a,b)=>(a.retiroAConfirmarDesde||'').localeCompare(b.retiroAConfirmarDesde||''));
+  document.getElementById('dc-badge-confirmar-retiro').textContent=confirmarRetiroList.length;
+  document.getElementById('dc-confirmar-retiro').style.display = confirmarRetiroList.length ? 'block' : 'none';
+  document.getElementById('dash-confirmar-retiro-container').innerHTML = confirmarRetiroList.length
+    ? confirmarRetiroList.map(a=>`<div class="pago-item" style="border-color:#e5a83b33;background:#e5a83b08;cursor:pointer;margin-bottom:.5rem" onclick="verDetalleAlq(${a.id})">
+        <div style="width:11px;height:11px;border-radius:50%;background:#e5a83b;flex-shrink:0"></div>
+        <div class="pago-info">
+          <div class="pago-concepto" style="font-size:1rem">${a.equipoNombre}</div>
+          <div class="pago-meta" style="font-size:.85rem;margin-top:3px">${a.cliente} · venció ${fmtD2(a.retiroAConfirmarDesde)}</div>
+        </div>
+        <button onclick="event.stopPropagation();confirmarRetiroConCliente(${a.id})" class="btn-nuevo" style="padding:6px 10px;font-size:.75rem">Confirmar</button>
+      </div>`).join('')
+    : '';
+
   // Para retirar: equipos con retiro confirmado pero todavía no marcados como retirados por taller
   const paraRetirarList=ALQUILERES.filter(a=>a.pickupPendiente).sort((a,b)=>(a.pickupPendienteDesde||'').localeCompare(b.pickupPendienteDesde||''));
   document.getElementById('dc-badge-para-retirar').textContent=paraRetirarList.length;
@@ -8802,7 +8833,7 @@ function irAlPanelDeInicio(key, id){
 }
 
 // ── Ventanas rebatibles del dashboard ──────────────────────────
-const dashCollapseIds={revtrim:'revtrim',libreocupada:'libreocupada',mantvence:'mantvence',horaspend:'horaspend',paraEntregar:'para-entregar',paraRetirar:'para-retirar',vuelvenHoy:'vuelven-hoy',liberaSemana:'libera-semana',problemas:'problemas',solEspera:'sol-espera',solicitudes:'solicitudes',cobropend:'cobropend',fechasrotas:'fechasrotas',segcotiz:'segcotiz',presuptaller:'presuptaller',contratosListos:'contratos-listos',alqHoy:'alq-hoy',alqSemana:'alq-semana',cargadoHoy:'cargado-hoy',vencHoy:'venc-hoy',vencSemana:'venc-semana',vencOtros:'venc-otros',impVencHoy:'imp-venc-hoy',impPagados:'imp-pagados',ppPendientes:'pp-pendientes',ppPagados:'pp-pagados',ppEnviados:'pp-enviados',miAgenda:'mi-agenda'};
+const dashCollapseIds={revtrim:'revtrim',libreocupada:'libreocupada',mantvence:'mantvence',horaspend:'horaspend',paraEntregar:'para-entregar',paraRetirar:'para-retirar',vuelvenHoy:'vuelven-hoy',liberaSemana:'libera-semana',problemas:'problemas',solEspera:'sol-espera',solicitudes:'solicitudes',cobropend:'cobropend',fechasrotas:'fechasrotas',segcotiz:'segcotiz',presuptaller:'presuptaller',contratosListos:'contratos-listos',alqHoy:'alq-hoy',alqSemana:'alq-semana',cargadoHoy:'cargado-hoy',vencHoy:'venc-hoy',vencSemana:'venc-semana',vencOtros:'venc-otros',impVencHoy:'imp-venc-hoy',impPagados:'imp-pagados',ppPendientes:'pp-pendientes',ppPagados:'pp-pagados',ppEnviados:'pp-enviados',miAgenda:'mi-agenda',confirmarRetiro:'confirmar-retiro'};
 // ── TODAS LAS VENTANAS DEL INICIO ARRANCAN CERRADAS ───────────────────────
 // Antes seis arrancaban abiertas (horómetros, mantenimiento, cobro pendiente, fechas
 // rotas, máquinas trabadas, solicitudes). Entrar a la app era caer sobre dos o tres
@@ -8815,7 +8846,7 @@ const dashCollapseIds={revtrim:'revtrim',libreocupada:'libreocupada',mantvence:'
 //
 // La excepción sigue siendo "Vencidos y vence hoy" de Impuestos y Servicios, que no
 // está en el Inicio: vive en su propia pantalla y ahí sí conviene verlo abierto.
-let dashCollapseOpen={revtrim:false,libreocupada:false,mantvence:false,horaspend:false,paraEntregar:false,paraRetirar:false,vuelvenHoy:false,liberaSemana:false,problemas:false,solEspera:false,solicitudes:false,cobropend:false,fechasrotas:false,segcotiz:false,presuptaller:false,contratosListos:false,alqHoy:false,alqSemana:false,cargadoHoy:false,vencHoy:false,vencSemana:false,vencOtros:false,impVencHoy:true,impPagados:false,ppPendientes:false,ppPagados:false,ppEnviados:false,miAgenda:false};
+let dashCollapseOpen={revtrim:false,libreocupada:false,mantvence:false,horaspend:false,paraEntregar:false,paraRetirar:false,vuelvenHoy:false,liberaSemana:false,problemas:false,solEspera:false,solicitudes:false,cobropend:false,fechasrotas:false,segcotiz:false,presuptaller:false,contratosListos:false,alqHoy:false,alqSemana:false,cargadoHoy:false,vencHoy:false,vencSemana:false,vencOtros:false,impVencHoy:true,impPagados:false,ppPendientes:false,ppPagados:false,ppEnviados:false,miAgenda:false,confirmarRetiro:false};
 function applyDashCollapseState(key){
   const id=dashCollapseIds[key];
   const header=document.getElementById('dch-'+id);
@@ -8831,7 +8862,7 @@ function applyDashCollapseState(key){
 // OJO: solo los del Inicio. Los de Impuestos y Pago a Proveedores viven en otras
 // pantallas y ahi conviene poder tener varios abiertos a la vez (por eso "impVencHoy"
 // arranca abierto a proposito).
-const ACORDEON_INICIO = ['libreocupada','cobropend','fechasrotas','mantvence','horaspend','paraEntregar','paraRetirar','vuelvenHoy','liberaSemana','problemas',
+const ACORDEON_INICIO = ['libreocupada','cobropend','fechasrotas','mantvence','horaspend','paraEntregar','confirmarRetiro','paraRetirar','vuelvenHoy','liberaSemana','problemas',
   'solEspera','solicitudes','segcotiz','presuptaller','contratosListos','alqHoy','alqSemana','cargadoHoy','revtrim'];
 function toggleDashCollapse(key){
   dashCollapseOpen[key]=!dashCollapseOpen[key];
@@ -12575,16 +12606,18 @@ function autoMarcarPendientesDeRetiro(){
   // confirma) y mientras tanto le llega la fecha de fin original: se auto-marcaba y taller
   // veía en "Para retirar" un equipo que tiene al lado en el depósito.
   ALQUILERES.forEach(a=>{
-    if((a.abierto || a.entregaPendiente) && a.pickupPendiente){
+    if((a.abierto || a.entregaPendiente) && (a.pickupPendiente || a.retiroAConfirmar)){
       a.pickupPendiente=false;
       a.pickupPendienteDesde=null;
       a.pickupPendientePor=null;   // quien aviso: solo lo pone avisarTallerRetiro
+      a.retiroAConfirmar=false;
+      a.retiroAConfirmarDesde=null;
       cambio=true;
     }
   });
   ALQUILERES.forEach(a=>{
     if(a.activo===false) return;
-    if(a.pickupPendiente || a.retiroFisicoFecha || a.abierto) return;
+    if(a.pickupPendiente || a.retiroAConfirmar || a.retiroFisicoFecha || a.abierto) return;
     // Nunca salió del depósito: no hay nada que ir a buscar (ver nota de arriba).
     if(a.entregaPendiente) return;
     const fechaVenc = a.fechaRetiro || a.fin;
@@ -12600,9 +12633,14 @@ function autoMarcarPendientesDeRetiro(){
       const ahoraMin = minutosDeHora(horaActualHHMM());
       if(horaVenc!=null && ahoraMin!=null && ahoraMin<horaVenc) return;
     }
-    a.pickupPendiente=true;
-    a.pickupPendienteDesde=fechaVenc;
-    a.pickupPendientePor=null;   // quien aviso: solo lo pone avisarTallerRetiro
+    // Pedido de Mateo, 7/12/26: no pasar directo a "pickupPendiente" (lo que taller ve
+    // en "Para retirar") — antes de que taller salga a buscarlo, alguien de oficina
+    // tiene que confirmar con el cliente que de verdad ya terminó de usarlo (le pasó
+    // que fueron a buscar un equipo sin consultarle al cliente y puede que no lo
+    // hubiera terminado de usar). Queda en "retiroAConfirmar" hasta que alguien lo
+    // confirme a mano con confirmarRetiroConCliente().
+    a.retiroAConfirmar=true;
+    a.retiroAConfirmarDesde=fechaVenc;
     cambio=true;
   });
   // Guardamos (lo que sincroniza a Firebase) solo si ya tenemos los datos reales de la
@@ -12655,7 +12693,9 @@ function repararBugPickupMasivo(){
 function alqFinEfectivo(a){
   // Si ya se confirmó la fecha de retiro pero taller todavía no marcó que lo retiró
   // físicamente, el equipo sigue ocupando la flota aunque la fecha ya haya pasado.
-  if(a.pickupPendiente) return null;
+  // Lo mismo mientras está esperando la confirmación con el cliente (retiroAConfirmar):
+  // todavía no se sabe si de verdad terminó de usarlo, así que no puede figurar libre.
+  if(a.pickupPendiente || a.retiroAConfirmar) return null;
   if(a.retiradoAnticipado) return a.retiradoAnticipado;
   if(a.abierto) return null; // sin fin definido: sigue activo indefinidamente
   return a.fin;
@@ -12672,7 +12712,7 @@ function alqEstaActivoHoy(a, hoyStr){
   // ANTERIOR (ya se limpia al reactivar el pendiente, pero por las dudas con datos viejos
   // que quedaron con la combinación contradictoria) y no hay que confiar en él — el pendiente
   // actual manda.
-  if(a.retiroFisicoFecha && !a.pickupPendiente) return false;
+  if(a.retiroFisicoFecha && !a.pickupPendiente && !a.retiroAConfirmar) return false;
   if(a.inicio>hoyStr) return false;
   const finEf = alqFinEfectivo(a);
   return finEf===null || finEf>=hoyStr;
@@ -19038,6 +19078,10 @@ function resumenAlquilerHTML(a){
   // Mismo criterio que la etiqueta de la tarjeta: si venció y el equipo sigue en obra
   // no está "Finalizado". Sin esto quedaban máquinas en la calle marcadas como cerradas.
   else if(a.pickupPendiente && a.fin && a.fin<hoy){ estadoLbl='Falta retirar el equipo'; estadoColor='var(--rojo)'; }
+  // Venció la fecha pero todavía nadie confirmó con el cliente (ver
+  // autoMarcarPendientesDeRetiro) — mismo criterio que arriba, para que no caiga en
+  // "Finalizado" mientras espera esa llamada.
+  else if(a.retiroAConfirmar && a.fin && a.fin<hoy){ estadoLbl='Venció — confirmar retiro con el cliente'; estadoColor='#e5a83b'; }
   else if(a.inicio<=hoy&&a.fin>=hoy){ estadoLbl='En curso'; estadoColor='#2e9e52'; }
   else if(a.inicio>hoy){ estadoLbl='Próximo'; estadoColor='var(--azul)'; }
 
@@ -19077,9 +19121,10 @@ function resumenAlquilerHTML(a){
   } else if(a.fechaRetiro){
     txtRetiro = `${fmtD(a.fechaRetiro)} · ${a.horaRetiro||'08:00'}`
       + (a.pickupPendiente ? ' · pendiente de que taller lo retire'
+        : (a.retiroAConfirmar ? ' · esperando confirmar con el cliente'
         : (a.retiroFisicoFecha
           ? ' · retirado '+fmtD(a.retiroFisicoFecha)+(a.retiroFisicoHora?' '+a.retiroFisicoHora:'')+(a.retiroFisicoPor?' por '+a.retiroFisicoPor:'')
-          : ''));
+          : '')));
   } else {
     // Sin fecha de retiro cargada, la del contrato es la única que hay.
     txtRetiro = a.fin ? fmtD(a.fin) : '—';
@@ -19314,7 +19359,8 @@ function verDetalleAlq(id){
     }
   }
   if(!a.abierto && !a.pickupPendiente && !a.retiradoAnticipado){
-    if(!esTallerVista()) botones+=`<button onclick="avisarTallerRetiro(${a.id})" class="btn-lim" style="flex:1;padding:8px;font-size:.8rem">Avisar a taller: retirar equipo</button>`;
+    if(!esTallerVista() && a.retiroAConfirmar) botones+=`<button onclick="confirmarRetiroConCliente(${a.id})" class="btn-nuevo" style="flex:1;padding:8px;font-size:.8rem;background:#e5a83b">Confirmar retiro con el cliente</button>`;
+    else if(!esTallerVista()) botones+=`<button onclick="avisarTallerRetiro(${a.id})" class="btn-lim" style="flex:1;padding:8px;font-size:.8rem">Avisar a taller: retirar equipo</button>`;
   }
   // La facturación (marcar facturado, N° de factura, mes) se gestiona SOLO desde la
   // pantalla de Facturación — tenerlo también acá duplicaba el punto de acción y era
@@ -19351,7 +19397,13 @@ function verDetalleAlq(id){
     if(!esTallerVista()) botones+=`<button onclick="cargarViajeEnFalso(${a.id})" class="btn-lim" style="flex:1;padding:8px;font-size:.8rem${falsos?';border-color:#e5a83b;color:#b3791f':''}">${falsos?`Viaje en falso (${falsos}) — agregar otro`:'Cargar viaje en falso'}</button>`;
   }
   if(ROL_ACTUAL==='taller' || checklistSalidaListo(a.id)){
-    botones+=`<button onclick="abrirContrato(${a.id})" class="btn-nuevo" style="flex:1;padding:8px;font-size:.8rem">Contrato / Checklist</button>`;
+    // Mateo, 7/12/26: "si ya lo hicieron... que se entienda, sino nunca se sabe si lo
+    // hicieron o no". Sigue siendo cliqueable (hace falta para poder revisarlo, mandar
+    // el mail, agregar una observación, etc.) pero cambia a un estilo apagado con un
+    // tilde — así de un vistazo se nota la diferencia entre "falta hacerlo" y "ya está,
+    // esto es para repasarlo".
+    const yaListo = checklistSalidaListo(a.id);
+    botones+=`<button onclick="abrirContrato(${a.id})" class="${yaListo?'btn-lim':'btn-nuevo'}" style="flex:1;padding:8px;font-size:.8rem${yaListo?';color:var(--txt3);border-color:var(--border2)':''}">${yaListo?'✓ Contrato / Checklist (ya hecho)':'Contrato / Checklist'}</button>`;
   }
   botones+='<div id="cambio-equipo-box" style="display:none;width:100%;margin-top:.5rem;background:var(--bg3);border-radius:8px;padding:.6rem .8rem;"></div>';
   acc.innerHTML=botones;
@@ -21824,10 +21876,13 @@ async function continuarCerrarAlquilerAbierto(){
 // Confirmación obligatoria del cliente (Mateo, 24/11/26): este botón es el único punto
 // donde Mateo decide avisarle a taller "por las dudas", sin que el cliente haya llamado
 // todavía a pedir el retiro — y eso manda a taller a buscar un equipo que el cliente
-// puede seguir usando. El auto-marcado por fecha vencida (autoMarcarPendientesDeRetiro)
-// y el cierre de un abierto (continuarCerrarAlquilerAbierto) NO pasan por acá: en esos
-// dos casos ya hay una fecha real de por medio (la pactada, o la que el cliente avisó al
-// cerrar el abierto), así que no hace falta este chequeo extra.
+// puede seguir usando. El cierre de un abierto (continuarCerrarAlquilerAbierto) no pasa
+// por acá porque ahí ya hay una fecha real que el cliente avisó al cerrar el abierto.
+// El auto-marcado por fecha vencida (autoMarcarPendientesDeRetiro) ANTES tampoco pasaba
+// por acá (se asumía que la fecha pactada alcanzaba), pero el 7/12/26 Mateo contó que
+// taller fue a buscar un equipo apenas venció la fecha sin que nadie llamara al cliente,
+// y puede que no lo hubiera terminado de usar — por eso ese camino ahora pasa primero por
+// "retiroAConfirmar" y se confirma con confirmarRetiroConCliente(), más abajo.
 async function avisarTallerRetiro(id){
   const a=ALQUILERES.find(x=>x.id===id); if(!a) return;
   if(a.pickupPendiente){ alert('Ya está avisado — taller lo tiene pendiente en "Para retirar".'); return; }
@@ -21849,6 +21904,31 @@ async function avisarTallerRetiro(id){
   marcarAccionUndo(`Avisar a taller retiro de "${a.equipoNombre}" — cliente ${a.cliente}`, 'alquileres');
   guardar(); refrescarDetalleAlqSiAbierto(id); renderAlq(); renderDashboard(); renderEq(); renderCal(); renderFacturacion();
   alert('Avisado. Va a aparecer en "Para retirar" en el Dashboard hasta que taller lo marque como retirado.');
+}
+
+// Paso previo de confirmación pedido por Mateo el 7/12/26 (ver nota arriba de
+// avisarTallerRetiro): cuando autoMarcarPendientesDeRetiro detecta que venció la fecha
+// pactada, el alquiler queda en "retiroAConfirmar" — todavía invisible para taller —
+// hasta que alguien de oficina llame al cliente y confirme acá que de verdad hay que ir
+// a buscarlo. A diferencia de avisarTallerRetiro, conserva la fecha ORIGINAL pactada
+// (a.retiroAConfirmarDesde) en vez de poner la de hoy, porque esa es la fecha real de
+// vencimiento, no el día en que alguien atendió el teléfono.
+async function confirmarRetiroConCliente(id){
+  const a=ALQUILERES.find(x=>x.id===id); if(!a) return;
+  if(!a.retiroAConfirmar){ alert('Este alquiler no tiene un retiro esperando confirmación.'); return; }
+  const clienteConfirmo = await confirmSiNo(
+    `¿Ya hablaste con el cliente y confirmó que "${a.equipoNombre}" (${a.cliente}) está terminado de usar y hay que retirarlo?\n\n`+
+    `Recién ahí taller lo va a ver en "Para retirar" y va a salir a buscarlo. Confirmá solo si ya lo hablaste con el cliente.`,
+    {si:'Sí, ya lo confirmé con el cliente', no:'Todavía no lo llamé'});
+  if(!clienteConfirmo) return;
+  a.retiroAConfirmar=false;
+  a.pickupPendiente=true;
+  a.pickupPendienteDesde=a.retiroAConfirmarDesde;
+  a.retiroAConfirmarDesde=null;
+  a.pickupPendientePor = nombreUsuarioActual() || '';
+  marcarAccionUndo(`Confirmar retiro con cliente de "${a.equipoNombre}" — ${a.cliente}`, 'alquileres');
+  guardar(); refrescarDetalleAlqSiAbierto(id); renderAlq(); renderDashboard(); renderEq(); renderCal(); renderFacturacion();
+  alert('Confirmado. Ahora sí va a aparecer en "Para retirar" para que taller lo vaya a buscar.');
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -22826,6 +22906,10 @@ function renderAlq(){
     // Misma lógica de color que la flota: verde = está facturando, azul = todavía no
     // arrancó o está por moverse, rojo = algo hay que resolver.
     else if(a.pickupPendiente && vencioPorFecha){badgeClass='eq-fuera';badgeTxt='Falta retirar el equipo';}
+    // Venció la fecha pero todavía nadie confirmó con el cliente (ver
+    // autoMarcarPendientesDeRetiro/confirmarRetiroConCliente) — sin esto, caía en
+    // "Finalizado" y parecía que ya no había nada pendiente.
+    else if(a.retiroAConfirmar && vencioPorFecha){badgeClass='eq-fuera';badgeTxt='Confirmar retiro con el cliente';}
     else if(enCurso){badgeClass='eq-alquilado';badgeTxt=a.abierto?'Abierto — en curso':'En curso';}
     else if(futuro){badgeClass='eq-libre';badgeTxt='Programado';}
     else if(a.pickupPendiente){badgeClass='eq-fuera';badgeTxt='Falta retirar el equipo';}
