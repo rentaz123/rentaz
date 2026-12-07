@@ -13336,8 +13336,11 @@ function renderAlm(){
     });
     // Solo se muestra como caja aparte (punteada) si el retiro NO coincide con un día
     // ya coloreado de ese mismo alquiler (caso de alquileres viejos con retiro = fin + 1 día).
+    // Mateo, 7/12/26: "quiero ver a simple vista la persona o la empresa que lo tiene y que
+    // devuelve" — antes el cliente quedaba solo en el title (se veía al pasar el mouse, no
+    // a simple vista ni en el celular), igual que en los demás bloques del mes.
     retiros.filter(a=>!alqs.some(x=>x.id===a.id)).forEach(a=>{
-      h+=`<div class="alm-bloque" style="background:var(--bg3);color:var(--rojo);border:1px dashed var(--rojo)" onclick="verDetalleAlq(${a.id})" title="Retiro: ${a.equipoNombre} · ${a.cliente} (${a.horaRetiro||'08:00'})">${a.equipoNombre.split(' ')[0]}</div>`;
+      h+=`<div class="alm-bloque" style="background:var(--bg3);color:var(--rojo);border:1px dashed var(--rojo)" onclick="verDetalleAlq(${a.id})" title="Retiro: ${a.equipoNombre} · ${a.cliente} (${a.horaRetiro||'08:00'})">${a.equipoNombre.split(' ')[0]} <span style="opacity:.85;font-weight:500">· ${a.cliente.split(' ')[0]}</span></div>`;
     });
     // El camión carga ese día aunque el alquiler arranque después (ver getSalidasDepositoDia).
     getSalidasDepositoDia(f).forEach(a=>{
