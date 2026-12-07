@@ -1454,6 +1454,10 @@ if ('serviceWorker' in navigator) {
             <a href="#" id="agenda-link-cancelar-edicion" onclick="agendaCancelarEdicion();return false" style="display:none;font-size:.78rem;color:var(--txt2)">Cancelar</a>
           </div>
           <input type="text" id="agenda-nueva-texto" placeholder="Ej: Llamar a Transportes Pérez" style="margin-bottom:.6rem" onkeydown="if(event.key==='Enter')agendaAgregarDesdeModal()">
+          <!-- Opcional: si la tarea es "llamar a alguien", el teléfono queda ahí mismo con
+               un botón para llamar directo — no hace falta que quien la recibe lo busque en
+               otro lado (Mateo, 7/12/26). -->
+          <input type="tel" id="agenda-nueva-telefono" placeholder="Teléfono (opcional) — si hay que llamar a alguien" style="margin-bottom:.6rem" onkeydown="if(event.key==='Enter')agendaAgregarDesdeModal()">
           <!-- Solo Mateo y Fabiana la ven (ver agendaRenderDiaModal): para cargarle una
                tarea directo a la lista del día de taller, en vez de a la propia. -->
           <div id="agenda-nuevo-destino-botones" style="display:none;gap:6px;margin-bottom:.6rem"></div>
@@ -11602,6 +11606,15 @@ const AGENDA_PRIORIDADES = {
 // mostrar la de ESE usuario, no la propia de Mateo — si no, "ver como Walter"
 // terminaba mostrando las tareas de Mateo con el nombre de Walter puesto
 // arriba. (Mateo, 4/12/26, lo encontró probando "ver como Walter".)
+// Botón "Llamar" para una tarea con teléfono cargado (Mateo, 7/12/26: "que ese
+// teléfono esté ahí y ellos directamente se ocupen de eso") — un tel: con el
+// número tal cual se cargó, sin inventarle formato, así el celular arma la
+// llamada solo al tocarlo. stopPropagation: la fila entera es clickeable (tilda
+// la tarea) y no hay que confundir eso con tocar el teléfono.
+function agendaBtnLlamar(telefono){
+  if(!telefono) return '';
+  return `<a href="tel:${String(telefono).replace(/[^0-9+]/g,'')}" onclick="event.stopPropagation()" style="display:inline-flex;align-items:center;gap:4px;background:var(--verde);color:#fff;font-weight:700;font-size:.74rem;padding:4px 9px;border-radius:999px;text-decoration:none;margin-top:4px;white-space:nowrap">📞 ${String(telefono).replace(/</g,'&lt;')}</a>`;
+}
 function usuarioAgenda(){ return VIENDO_COMO || usuarioReal() || ROL_ACTUAL || ''; }
 // A quién le estoy mirando la agenda AHORA: normalmente la propia, salvo que
 // Mateo o Fabiana hayan tocado la pestaña "Agenda de taller" — ver
@@ -11650,6 +11663,7 @@ function renderDashMiAgenda(){
         <div class="pago-info">
           <div class="pago-concepto">${String(t.texto||'').replace(/</g,'&lt;')}</div>
           <div class="pago-meta">${pr.label}${atrasada}</div>
+          ${agendaBtnLlamar(t.telefono)}
         </div>
       </div>`;
   }).join('');
@@ -11657,11 +11671,11 @@ function renderDashMiAgenda(){
 // paraUsuario: normalmente queda vacío (la tarea es de quien la carga). Mateo y
 // Fabiana pueden pasar 'taller' acá para que la tarea aparezca directo en la
 // lista del día de taller en vez de en la propia — ver agendaSetNuevoDestino.
-function agendaAgregarTarea(fecha, texto, prioridad, paraUsuario){
+function agendaAgregarTarea(fecha, texto, prioridad, paraUsuario, telefono){
   texto = (texto||'').trim();
   if(!texto) return;
   const quien = usuarioAgenda();
-  AGENDA_TAREAS.unshift({id:Date.now(), usuario:paraUsuario||quien, creadoPor:quien, fecha, texto, prioridad:prioridad||'media', hecha:false, creadoEn:Date.now()});
+  AGENDA_TAREAS.unshift({id:Date.now(), usuario:paraUsuario||quien, creadoPor:quien, fecha, texto, prioridad:prioridad||'media', telefono:(telefono||'').trim(), hecha:false, creadoEn:Date.now()});
   guardarAgenda();
 }
 // Al marcar hecha, queda quién y a qué hora (nombreUsuarioActual() ya devuelve
@@ -11738,6 +11752,8 @@ function agendaEditarTarea(id){
   agendaRenderDiaModal();
   const inp = document.getElementById('agenda-nueva-texto');
   if(inp){ inp.value = t.texto; inp.focus(); }
+  const inpTel = document.getElementById('agenda-nueva-telefono');
+  if(inpTel) inpTel.value = t.telefono||'';
 }
 function agendaCancelarEdicion(){
   agendaEditandoId = null;
@@ -11745,6 +11761,8 @@ function agendaCancelarEdicion(){
   agendaRenderDiaModal();
   const inp = document.getElementById('agenda-nueva-texto');
   if(inp) inp.value='';
+  const inpTel = document.getElementById('agenda-nueva-telefono');
+  if(inpTel) inpTel.value='';
 }
 function agendaSetNuevaPrioridad(p){ agendaNuevaPrioridad=p; agendaRenderDiaModal(); }
 function agendaSetNuevoDestino(d){ agendaNuevoDestino=d; agendaRenderDiaModal(); }
@@ -11752,21 +11770,23 @@ function agendaSetNuevoDestino(d){ agendaNuevoDestino=d; agendaRenderDiaModal();
 // tarea nueva cargada ahí es, obviamente, para taller — no hace falta elegir.
 function agendaAgregarDesdeModal(){
   const inp = document.getElementById('agenda-nueva-texto');
+  const inpTel = document.getElementById('agenda-nueva-telefono');
   const texto = (inp.value||'').trim();
+  const telefono = (inpTel&&inpTel.value||'').trim();
   if(!texto || !agendaDiaAbierto) return;
   if(agendaEditandoId){
     const t = AGENDA_TAREAS.find(x=>x.id===agendaEditandoId);
-    if(t){ t.texto = texto; t.prioridad = agendaNuevaPrioridad; guardarAgenda(); }
+    if(t){ t.texto = texto; t.prioridad = agendaNuevaPrioridad; t.telefono = telefono; guardarAgenda(); }
     agendaEditandoId = null;
-    inp.value='';
+    inp.value=''; if(inpTel) inpTel.value='';
     agendaRenderDiaModal();
     renderAgenda();
     return;
   }
   const viendoTaller = agendaVerUsuario==='taller' && puedeAsignarATaller();
   const paraTaller = viendoTaller || (puedeAsignarATaller() && agendaNuevoDestino==='taller');
-  agendaAgregarTarea(agendaDiaAbierto, texto, agendaNuevaPrioridad, paraTaller?'taller':null);
-  inp.value='';
+  agendaAgregarTarea(agendaDiaAbierto, texto, agendaNuevaPrioridad, paraTaller?'taller':null, telefono);
+  inp.value=''; if(inpTel) inpTel.value='';
   agendaRenderDiaModal();
   renderAgenda();
 }
@@ -11927,6 +11947,7 @@ function renderAgendaTaller(){
           <div style="font-size:.88rem;overflow-wrap:anywhere;color:${t.hecha?'var(--txt3)':pr.fg};text-decoration:${t.hecha?'line-through':'none'};font-weight:600">${String(t.texto||'').replace(/</g,'&lt;')}</div>
           <div style="font-size:.7rem;color:var(--txt3);margin-top:1px">${pr.label}${quienPidio}${vieneDeAntes}${detalleHecha}</div>
           ${obsHtml}
+          ${!t.hecha?agendaBtnLlamar(t.telefono):''}
         </div>
       </div>`;
   };
@@ -11991,6 +12012,7 @@ function agendaRenderDiaModal(){
           ${vieneDeAntes?`<div style="font-size:.7rem;color:var(--txt3);margin-top:1px">${pr.label}${vieneDeAntes}</div>`:''}
           ${detalleHecha}
           ${obsHtml}
+          ${!t.hecha?agendaBtnLlamar(t.telefono):''}
         </div>
         ${usuarioAgenda()!=='taller'?`<button onclick="agendaEditarTarea(${t.id})" title="Editar" style="background:none;border:none;color:var(--txt3);cursor:pointer;font-size:.9rem;flex-shrink:0">&#9998;</button>`:''}
         ${usuarioAgenda()!=='taller'?`<button onclick="agendaEliminarTarea(${t.id})" title="Eliminar" style="background:none;border:none;color:var(--txt3);cursor:pointer;font-size:.9rem;flex-shrink:0">&#10005;</button>`:''}
