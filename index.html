@@ -1436,13 +1436,16 @@ if ('serviceWorker' in navigator) {
         </div>
         <div id="agenda-dia-lista" style="margin-bottom:1rem"></div>
         <div style="border-top:1px solid var(--border);padding-top:.9rem">
-          <label class="flabel">Nueva tarea</label>
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <label class="flabel" id="agenda-label-nueva" style="margin:0">Nueva tarea</label>
+            <a href="#" id="agenda-link-cancelar-edicion" onclick="agendaCancelarEdicion();return false" style="display:none;font-size:.78rem;color:var(--txt2)">Cancelar</a>
+          </div>
           <input type="text" id="agenda-nueva-texto" placeholder="Ej: Llamar a Transportes Pérez" style="margin-bottom:.6rem" onkeydown="if(event.key==='Enter')agendaAgregarDesdeModal()">
           <!-- Solo Mateo y Fabiana la ven (ver agendaRenderDiaModal): para cargarle una
                tarea directo a la lista del día de taller, en vez de a la propia. -->
           <div id="agenda-nuevo-destino-botones" style="display:none;gap:6px;margin-bottom:.6rem"></div>
           <div id="agenda-nueva-prioridad-botones" style="display:flex;gap:6px;margin-bottom:.7rem"></div>
-          <button class="btn-nuevo" style="width:100%;padding:9px" onclick="agendaAgregarDesdeModal()">+ Agregar tarea</button>
+          <button class="btn-nuevo" id="agenda-btn-agregar" style="width:100%;padding:9px" onclick="agendaAgregarDesdeModal()">+ Agregar tarea</button>
         </div>
       </div>
     </div>
@@ -11673,16 +11676,39 @@ function agendaCambiarMes(delta){
   agendaMesVisible = d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
   renderAgenda();
 }
+let agendaEditandoId = null; // id de la tarea que se está editando, o null
 function agendaAbrirDia(fecha){
   agendaDiaAbierto = fecha;
   agendaNuevaPrioridad = 'media';
   agendaNuevoDestino = 'mi';
+  agendaEditandoId = null;
   agendaRenderDiaModal();
 }
 function agendaCerrarDia(){
   agendaDiaAbierto = null;
+  agendaEditandoId = null;
   const m=document.getElementById('modal-agenda-dia'); if(m) m.style.display='none';
   renderAgenda();
+}
+// Pedido de Mateo, 7/12/26: "recién quise editar una y no pude hacerlo" — no había forma
+// de corregir el texto o la prioridad de una tarea ya cargada, solo tildarla o borrarla
+// y cargar otra de cero. Reusa el mismo formulario de "Nueva tarea" del modal del día:
+// lo precarga con el texto y la prioridad actuales, y el botón pasa a guardar los
+// cambios en vez de crear una tarea nueva (ver agendaAgregarDesdeModal).
+function agendaEditarTarea(id){
+  const t = AGENDA_TAREAS.find(x=>x.id===id); if(!t) return;
+  agendaEditandoId = id;
+  agendaNuevaPrioridad = t.prioridad;
+  agendaRenderDiaModal();
+  const inp = document.getElementById('agenda-nueva-texto');
+  if(inp){ inp.value = t.texto; inp.focus(); }
+}
+function agendaCancelarEdicion(){
+  agendaEditandoId = null;
+  agendaNuevaPrioridad = 'media';
+  agendaRenderDiaModal();
+  const inp = document.getElementById('agenda-nueva-texto');
+  if(inp) inp.value='';
 }
 function agendaSetNuevaPrioridad(p){ agendaNuevaPrioridad=p; agendaRenderDiaModal(); }
 function agendaSetNuevoDestino(d){ agendaNuevoDestino=d; agendaRenderDiaModal(); }
@@ -11692,6 +11718,15 @@ function agendaAgregarDesdeModal(){
   const inp = document.getElementById('agenda-nueva-texto');
   const texto = (inp.value||'').trim();
   if(!texto || !agendaDiaAbierto) return;
+  if(agendaEditandoId){
+    const t = AGENDA_TAREAS.find(x=>x.id===agendaEditandoId);
+    if(t){ t.texto = texto; t.prioridad = agendaNuevaPrioridad; guardarAgenda(); }
+    agendaEditandoId = null;
+    inp.value='';
+    agendaRenderDiaModal();
+    renderAgenda();
+    return;
+  }
   const viendoTaller = agendaVerUsuario==='taller' && puedeAsignarATaller();
   const paraTaller = viendoTaller || (puedeAsignarATaller() && agendaNuevoDestino==='taller');
   agendaAgregarTarea(agendaDiaAbierto, texto, agendaNuevaPrioridad, paraTaller?'taller':null);
@@ -11770,25 +11805,42 @@ function renderAgenda(){
   const ultimoDia = new Date(y, m, 0).getDate();
   const offset = (primerDia.getDay()+6)%7; // lunes=0
   const hoy = hoyISO();
+  const misTareas = agendaMisTareas();
   const porDia = {};
-  agendaMisTareas().forEach(t=>{ (porDia[t.fecha]=porDia[t.fecha]||[]).push(t); });
+  misTareas.forEach(t=>{ (porDia[t.fecha]=porDia[t.fecha]||[]).push(t); });
+  // Lo atrasado de días anteriores que sigue sin hacerse "rueda" hasta hoy — mismo
+  // criterio que ya usa la lista de taller (ver renderAgendaTaller/"pasa solo al día
+  // siguiente"). Sin esto, una tarea vencida del 4 solo se veía marcada en la celda
+  // del 4 (ya pasada) y el día de HOY quedaba sin ningún aviso, aunque en la lista
+  // de "Hoy" sí apareciera — dos respuestas distintas para lo mismo (Mateo, 7/12/26:
+  // "taller no hizo esa tarea todavía y no figura en el calendario, figura en la
+  // lista de hoy nomás").
+  const atrasadasQueRuedan = misTareas.filter(t=>!t.hecha && t.fecha<hoy);
   let celdas = '';
   for(let i=0;i<offset;i++) celdas += `<div></div>`;
   for(let d=1; d<=ultimoDia; d++){
     const fecha = `${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    const esHoy = fecha===hoy;
     const tareasDia = porDia[fecha]||[];
-    const pendientes = tareasDia.filter(t=>!t.hecha);
+    const pendientes = esHoy ? tareasDia.filter(t=>!t.hecha).concat(atrasadasQueRuedan) : tareasDia.filter(t=>!t.hecha);
     let fondo = 'var(--bg2)';
     if(pendientes.length){
       let top = pendientes[0];
       pendientes.forEach(t=>{ if((AGENDA_PRIORIDADES[t.prioridad]?.orden||0) > (AGENDA_PRIORIDADES[top.prioridad]?.orden||0)) top=t; });
       fondo = AGENDA_PRIORIDADES[top.prioridad]?.bg || fondo;
     }
-    const esHoy = fecha===hoy;
+    // Hoy con algo pendiente tiene que llamar la atención de verdad, no quedar
+    // disimulado en un borde verde (verde = "está todo bien") — pedido de Mateo
+    // el 7/12/26: "si una tarea no está hecha, en el día de hoy debería figurar
+    // como tarea pendiente, y si es de las importantes en rojo". Si hoy no tiene
+    // nada pendiente (o no es hoy), sigue el criterio de siempre.
+    const hayUrgentePendienteHoy = esHoy && pendientes.some(t=>t.prioridad==='alta');
+    const hayPendienteHoy = esHoy && pendientes.length>0;
+    const bordeHoy = hayUrgentePendienteHoy ? '2px solid var(--rojo)' : (hayPendienteHoy ? '2px solid #e5a83b' : '2px solid var(--verde)');
     let marca = '';
-    if(tareasDia.length) marca = pendientes.length ? `<span style="font-size:.64rem;color:var(--txt2);font-weight:700">${pendientes.length}</span>` : `<span style="font-size:.7rem;color:var(--verde)">✓</span>`;
-    celdas += `<div onclick="agendaAbrirDia('${fecha}')" style="cursor:pointer;border-radius:8px;padding:7px 2px;min-height:50px;background:${fondo};border:${esHoy?'2px solid var(--verde)':'1px solid var(--border)'};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px">
-        <span style="font-size:.78rem;font-weight:${esHoy?800:400};color:var(--txt)">${d}</span>
+    if(tareasDia.length || pendientes.length) marca = pendientes.length ? `<span style="font-size:.64rem;font-weight:700;color:${hayUrgentePendienteHoy?'var(--rojo)':'var(--txt2)'}">${pendientes.length}${esHoy?' pendiente'+(pendientes.length!==1?'s':''):''}</span>` : `<span style="font-size:.7rem;color:var(--verde)">✓</span>`;
+    celdas += `<div onclick="agendaAbrirDia('${fecha}')" style="cursor:pointer;border-radius:8px;padding:7px 2px;min-height:50px;background:${fondo};border:${esHoy?bordeHoy:'1px solid var(--border)'};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px">
+        <span style="font-size:.78rem;font-weight:${esHoy?800:400};color:${hayUrgentePendienteHoy?'var(--rojo)':'var(--txt)'}">${d}</span>
         ${marca}
       </div>`;
   }
@@ -11879,10 +11931,16 @@ function agendaRenderDiaModal(){
   const [y,m,d] = fecha.split('-');
   const titulo = document.getElementById('agenda-dia-titulo');
   if(titulo) titulo.textContent = `${d}/${m}/${y}`;
-  const tareas = agendaMisTareas().filter(t=>t.fecha===fecha)
+  // Si es HOY, además de lo cargado puntualmente para esta fecha, suma lo atrasado
+  // de días anteriores que sigue sin hacerse — mismo "rodamiento" que ya se ve en el
+  // calendario (ver renderAgenda) y en la lista de taller: si no, el aviso en la celda
+  // del día prometía más tareas de las que el modal terminaba mostrando.
+  const esHoyModal = fecha===hoyISO();
+  const tareas = agendaMisTareas().filter(t=>t.fecha===fecha || (esHoyModal && !t.hecha && t.fecha<fecha))
     .sort((a,b)=> (a.hecha?1:0)-(b.hecha?1:0) || (AGENDA_PRIORIDADES[b.prioridad]?.orden||0)-(AGENDA_PRIORIDADES[a.prioridad]?.orden||0));
   const lista = tareas.length ? tareas.map(t=>{
     const pr = AGENDA_PRIORIDADES[t.prioridad] || AGENDA_PRIORIDADES.media;
+    const vieneDeAntes = t.fecha<fecha ? ` · <span style="color:#a85d58;font-weight:700">atrasada</span>` : '';
     // Quién y a qué hora la marcó hecha, y la observación si dejó una — mismo
     // detalle que en la lista de taller (ver renderAgendaTaller), acá es donde
     // Mateo/Fabiana lo ven cuando miran la agenda de taller.
@@ -11894,9 +11952,11 @@ function agendaRenderDiaModal(){
         <input type="checkbox" ${t.hecha?'checked':''} onchange="agendaToggleHecha(${t.id})" style="width:17px;height:17px;cursor:pointer;flex-shrink:0">
         <div style="flex:1;min-width:0">
           <div style="font-size:.85rem;overflow-wrap:anywhere;color:${t.hecha?'var(--txt3)':pr.fg};text-decoration:${t.hecha?'line-through':'none'}">${String(t.texto||'').replace(/</g,'&lt;')}</div>
+          ${vieneDeAntes?`<div style="font-size:.7rem;color:var(--txt3);margin-top:1px">${pr.label}${vieneDeAntes}</div>`:''}
           ${detalleHecha}
           ${obsHtml}
         </div>
+        ${usuarioAgenda()!=='taller'?`<button onclick="agendaEditarTarea(${t.id})" title="Editar" style="background:none;border:none;color:var(--txt3);cursor:pointer;font-size:.9rem;flex-shrink:0">&#9998;</button>`:''}
         ${usuarioAgenda()!=='taller'?`<button onclick="agendaEliminarTarea(${t.id})" title="Eliminar" style="background:none;border:none;color:var(--txt3);cursor:pointer;font-size:.9rem;flex-shrink:0">&#10005;</button>`:''}
       </div>`;
   }).join('') : `<p style="color:var(--txt3);font-size:.82rem;text-align:center;margin:.8rem 0">Sin tareas este día todavía.</p>`;
@@ -11925,6 +11985,15 @@ function agendaRenderDiaModal(){
       return `<button type="button" onclick="agendaSetNuevaPrioridad('${k}')" style="flex:1;padding:7px 3px;border-radius:7px;font-size:.72rem;font-weight:700;cursor:pointer;border:2px solid ${sel?pr.fg:'transparent'};background:${pr.bg};color:${pr.fg}">${pr.label}</button>`;
     }).join('');
   }
+  // Mientras se edita una tarea, el mismo formulario de "Nueva tarea" cambia de
+  // etiqueta y el botón pasa a guardar los cambios en vez de agregar otra (ver
+  // agendaEditarTarea/agendaAgregarDesdeModal).
+  const labelEl = document.getElementById('agenda-label-nueva');
+  if(labelEl) labelEl.textContent = agendaEditandoId ? 'Editando tarea' : 'Nueva tarea';
+  const linkCancelEl = document.getElementById('agenda-link-cancelar-edicion');
+  if(linkCancelEl) linkCancelEl.style.display = agendaEditandoId ? 'inline' : 'none';
+  const btnAgregarEl = document.getElementById('agenda-btn-agregar');
+  if(btnAgregarEl) btnAgregarEl.textContent = agendaEditandoId ? 'Guardar cambios' : '+ Agregar tarea';
   const modal = document.getElementById('modal-agenda-dia');
   if(modal) modal.style.display='flex';
 }
@@ -15298,9 +15367,16 @@ async function enviarMailClienteAutomatico(){
   const textoOriginal = btn && btn.tagName==='BUTTON' ? btn.textContent : null;
   if(btn && btn.tagName==='BUTTON'){ btn.disabled=true; btn.textContent='Enviando...'; }
   try{
+    // El Authorization va con el token de la sesión REAL de quien está usando la
+    // app (no la clave pública sb_publishable, que ve cualquiera que abra "Ver
+    // código fuente" en rentaz123.github.io) — así la función puede confirmar del
+    // otro lado que quien llama es un usuario de Rentaz con sesión iniciada, y no
+    // cualquiera en internet que haya encontrado la URL de la función (hallazgo
+    // del filtro de seguridad pedido por Mateo el 7/12/26 — ver nota en la función
+    // "enviar-mail-cliente", archivo PEGAR-7).
     const resp = await fetch(`${SB_URL}/functions/v1/enviar-mail-cliente`, {
       method:'POST',
-      headers:{'Content-Type':'application/json', 'Authorization':'Bearer '+SB_KEY, 'apikey':SB_KEY},
+      headers:{'Content-Type':'application/json', 'Authorization':'Bearer '+(sbSesion?.access_token||SB_KEY), 'apikey':SB_KEY},
       body: JSON.stringify({
         to: cl.email,
         subject: asunto,
