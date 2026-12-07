@@ -14135,17 +14135,7 @@ function renderEqFichaFotos(){
 
   h+=`<div class="flabel" style="margin-bottom:6px">Fotos generales del equipo</div>`;
   h+=`<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:1.1rem">`;
-  h+=FOTO_SLOTS.map(s=>{
-    const url=generales[s.key];
-    return `<div style="width:84px;text-align:center">
-      <label style="display:block;cursor:pointer;">
-        <div style="width:84px;height:84px;border-radius:8px;border:1px dashed var(--border2);background:${url?`center/cover no-repeat url('${url}')`:'var(--bg3)'};display:flex;align-items:center;justify-content:center;color:var(--txt3);font-size:1.3rem;">${url?'':'+'}</div>
-        <input type="file" accept="image/*" style="display:none" onchange="setFotoGeneralChecklist('${s.key}', this)">
-      </label>
-      <div style="font-size:.68rem;color:var(--txt2);margin-top:3px;line-height:1.2">${s.label}</div>
-      ${url?`<button type="button" onclick="quitarFotoGeneralChecklist('${s.key}')" style="font-size:.68rem;color:var(--rojo);background:none;border:none;cursor:pointer;padding:0">quitar</button>`:''}
-    </div>`;
-  }).join('');
+  h+=FOTO_SLOTS.map(s=>fotoSlotEqHTML(s, generales[s.key])).join('');
   h+=`</div>`;
 
   h+=`<div class="flabel" style="margin-bottom:6px">Fotos adicionales (algo puntual a destacar)</div>`;
@@ -14204,6 +14194,26 @@ function asegurarEqChecklist(id){
   if(!EQ_CHECKLIST[id].fotosGenerales) EQ_CHECKLIST[id].fotosGenerales={};
   if(!EQ_CHECKLIST[id].fotosExtra) EQ_CHECKLIST[id].fotosExtra=[];
 }
+// Mismo mecanismo y mismo motivo que fotoSlotContratoHTML/actualizarFotoSlotContrato:
+// cada recuadro se redibuja SOLO a sí mismo, para que sacar una foto atrás de otra
+// rápido no pierda la segunda (Mateo, 7/12/26).
+function fotoSlotEqHTML(s, url){
+  return `<div id="foto-slot-eq-${s.key}" style="width:84px;text-align:center">
+      <label style="display:block;cursor:pointer;">
+        <div style="width:84px;height:84px;border-radius:8px;border:1px dashed var(--border2);background:${url?`center/cover no-repeat url('${url}')`:'var(--bg3)'};display:flex;align-items:center;justify-content:center;color:var(--txt3);font-size:1.3rem;">${url?'':'+'}</div>
+        <input type="file" accept="image/*" style="display:none" onchange="setFotoGeneralChecklist('${s.key}', this)">
+      </label>
+      <div style="font-size:.68rem;color:var(--txt2);margin-top:3px;line-height:1.2">${s.label}</div>
+      ${url?`<button type="button" onclick="quitarFotoGeneralChecklist('${s.key}')" style="font-size:.68rem;color:var(--rojo);background:none;border:none;cursor:pointer;padding:0">quitar</button>`:''}
+    </div>`;
+}
+function actualizarFotoSlotEq(slotKey){
+  const id=eqFichaId;
+  const url=(EQ_CHECKLIST[id]&&EQ_CHECKLIST[id].fotosGenerales||{})[slotKey];
+  const s=FOTO_SLOTS.find(x=>x.key===slotKey);
+  const box=document.getElementById(`foto-slot-eq-${slotKey}`);
+  if(box && s) box.outerHTML=fotoSlotEqHTML(s, url);
+}
 async function setFotoGeneralChecklist(slotKey, inputEl){
   const id=eqFichaId;
   asegurarEqChecklist(id);
@@ -14213,17 +14223,15 @@ async function setFotoGeneralChecklist(slotKey, inputEl){
     const url=await resizeImagenArchivo(file, 1000, .7);
     EQ_CHECKLIST[id].fotosGenerales[slotKey]=url;
   }catch(e){ console.error('Error procesando foto', e); }
-  inputEl.value='';
   guardarEqChecklist();
-  // Las fotos ahora viven en su ventana: se redibuja esa, no el checklist.
-  renderEqFichaFotos();
+  actualizarFotoSlotEq(slotKey);
 }
 function quitarFotoGeneralChecklist(slotKey){
   const id=eqFichaId;
   asegurarEqChecklist(id);
   delete EQ_CHECKLIST[id].fotosGenerales[slotKey];
   guardarEqChecklist();
-  renderEqFichaFotos();
+  actualizarFotoSlotEq(slotKey);
 }
 async function agregarFotoExtraChecklist(inputEl){
   const id=eqFichaId;
@@ -14807,6 +14815,36 @@ function contratoInfoBlockHTML(a, c){
   return h;
 }
 
+// Un recuadro de foto del checklist (Frente/Dorso/Joystick), con id propio para
+// poder actualizarlo SOLO a él — ver setFotoGeneralContrato/quitarFotoGeneralContrato.
+// Mateo, 7/12/26: taller reportó que al sacar la segunda foto (ej. Dorso) justo
+// después de la primera, no se cargaba. Causa probable: antes, cada foto volvía a
+// dibujar los TRES recuadros enteros (renderContratoChecklist), así que si taller
+// ya había tocado el recuadro siguiente (el selector de archivo/cámara del celu
+// ya estaba abierto) justo cuando terminaba de procesarse la primera, ese
+// recuadro se reemplazaba por uno nuevo DEBAJO del selector que seguía abierto —
+// la foto que elegía después caía en un recuadro que ya no estaba en la pantalla
+// y se perdía. Ahora cada recuadro se actualiza solo a sí mismo: tocar uno nunca
+// toca a los demás, así no importa cuán rápido vayan sacando las fotos.
+function fotoSlotContratoHTML(tipo, s, url){
+  return `<div id="foto-slot-${tipo}-${s.key}" style="width:84px;text-align:center">
+      <label style="display:block;cursor:pointer;">
+        <div style="width:84px;height:84px;border-radius:8px;border:1px dashed var(--border2);background:${url?`center/cover no-repeat url('${url}')`:'var(--bg3)'};display:flex;align-items:center;justify-content:center;color:var(--txt3);font-size:1.3rem;">${url?'':''}</div>
+        <input type="file" accept="image/*" style="display:none" onchange="setFotoGeneralContrato('${tipo}','${s.key}', this)">
+      </label>
+      <div style="font-size:.68rem;color:var(--txt2);margin-top:3px;line-height:1.2">${s.label}</div>
+      ${url?`<button type="button" onclick="quitarFotoGeneralContrato('${tipo}','${s.key}')" style="font-size:.68rem;color:var(--rojo);background:none;border:none;cursor:pointer;padding:0">quitar</button>`:''}
+    </div>`;
+}
+function actualizarFotoSlotContrato(tipo, slotKey){
+  const c=asegurarContrato(contratoAlqId);
+  const campo = tipo==='salida' ? 'checklistSalida' : 'checklistEntrada';
+  const url = (c[campo].fotosGenerales||{})[slotKey];
+  const s = FOTO_SLOTS.find(x=>x.key===slotKey);
+  const box = document.getElementById(`foto-slot-${tipo}-${slotKey}`);
+  if(box && s) box.outerHTML = fotoSlotContratoHTML(tipo, s, url);
+}
+
 // -- Tabs Checklist salida / entrada --
 function renderContratoChecklist(tipo){
   const c=asegurarContrato(contratoAlqId);
@@ -14842,17 +14880,7 @@ function renderContratoChecklist(tipo){
 
   h+=`<div class="flabel" style="margin-bottom:6px">Fotos generales del equipo</div>`;
   h+=`<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:.6rem">`;
-  h+=FOTO_SLOTS.map(s=>{
-    const url=(data.fotosGenerales||{})[s.key];
-    return `<div style="width:84px;text-align:center">
-      <label style="display:block;cursor:pointer;">
-        <div style="width:84px;height:84px;border-radius:8px;border:1px dashed var(--border2);background:${url?`center/cover no-repeat url('${url}')`:'var(--bg3)'};display:flex;align-items:center;justify-content:center;color:var(--txt3);font-size:1.3rem;">${url?'':''}</div>
-        <input type="file" accept="image/*" style="display:none" onchange="setFotoGeneralContrato('${tipo}','${s.key}', this)">
-      </label>
-      <div style="font-size:.68rem;color:var(--txt2);margin-top:3px;line-height:1.2">${s.label}</div>
-      ${url?`<button type="button" onclick="quitarFotoGeneralContrato('${tipo}','${s.key}')" style="font-size:.68rem;color:var(--rojo);background:none;border:none;cursor:pointer;padding:0">quitar</button>`:''}
-    </div>`;
-  }).join('');
+  h+=FOTO_SLOTS.map(s=>fotoSlotContratoHTML(tipo, s, (data.fotosGenerales||{})[s.key])).join('');
   h+=`</div>`;
 
   const fotosExtra=data.fotosExtra||[];
@@ -14931,16 +14959,17 @@ async function setFotoGeneralContrato(tipo, slotKey, inputEl){
   const campo = tipo==='salida' ? 'checklistSalida' : 'checklistEntrada';
   const file=inputEl.files[0]; if(!file) return;
   try{ c[campo].fotosGenerales[slotKey]=await resizeImagenArchivo(file, 1000, .7); }catch(e){ console.error(e); }
-  inputEl.value='';
   guardarContratos();
-  renderContratoChecklist(tipo);
+  // Solo este recuadro, NO todo el checklist — ver fotoSlotContratoHTML para el
+  // porqué (si no, sacar una foto atrás de otra rápido podía perder la segunda).
+  actualizarFotoSlotContrato(tipo, slotKey);
 }
 function quitarFotoGeneralContrato(tipo, slotKey){
   const c=asegurarContrato(contratoAlqId);
   const campo = tipo==='salida' ? 'checklistSalida' : 'checklistEntrada';
   delete c[campo].fotosGenerales[slotKey];
   guardarContratos();
-  renderContratoChecklist(tipo);
+  actualizarFotoSlotContrato(tipo, slotKey);
 }
 async function agregarFotoExtraContrato(tipo, inputEl){
   const c=asegurarContrato(contratoAlqId);
