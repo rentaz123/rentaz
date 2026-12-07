@@ -1045,6 +1045,19 @@ if ('serviceWorker' in navigator) {
         <div class="dash-collapse-body" id="dash-contratos-listos-container" style="display:none"></div>
       </div>
 
+      <!-- Falta mandar fotos y mail al cliente: el equipo ya salió y el checklist está
+           completo, pero no hay un envío REAL registrado en MAILS_ENVIADOS (no alcanza con
+           que taller diga "lo mandé" — ver enviarMailClienteAutomatico/registrarMailEnviado).
+           No lo ve taller: ya tiene el aviso en la propia pantalla del checklist. -->
+      <div class="dash-collapse" id="dc-mail-fotos-falta" style="border-color:var(--rojo)">
+        <button class="dash-collapse-header" id="dch-mail-fotos-falta" onclick="toggleDashCollapse('mailFotosFalta')" style="color:var(--rojo)">
+          <span class="dc-title">Falta mandar fotos y mail</span>
+          <span class="dc-badge" id="dc-badge-mail-fotos-falta" style="background:var(--rojo);color:#fff"></span>
+          <span class="dc-arrow">▾</span>
+        </button>
+        <div class="dash-collapse-body" id="dash-mail-fotos-falta-container" style="display:none"></div>
+      </div>
+
       </div><!-- /grp-taller -->
 
       <!-- ══ 3. PARA RESOLVER ══
@@ -8339,6 +8352,29 @@ function renderDashboard(){
       </div>`).join('')
     : '';
 
+  // Falta mandar fotos y mail: igual que "Contratos listos" arriba, pero mirando
+  // MAILS_ENVIADOS (un envío real y confirmado) en vez de un flag que taller marca a mano.
+  // Mateo, 7/12/26: "no hay dudas si me dice que lo mandó pero en realidad se olvidó" —
+  // por eso esta lista no tiene botón para sacarse de encima manualmente: solo desaparece
+  // cuando el mail automático se mandó de verdad.
+  const faltaMailFotos = ROL_ACTUAL==='taller' ? [] : ALQUILERES.filter(a=>{
+    if(a.entregaPendiente) return false;
+    if(!checklistSalidaListo(a.id)) return false;
+    return !MAILS_ENVIADOS.some(m=>m.alquilerId===a.id);
+  }).sort((a,b)=>(b.entregaFisicaFecha||'').localeCompare(a.entregaFisicaFecha||''));
+  document.getElementById('dc-mail-fotos-falta').style.display = faltaMailFotos.length ? 'block' : 'none';
+  document.getElementById('dc-badge-mail-fotos-falta').textContent=faltaMailFotos.length;
+  document.getElementById('dash-mail-fotos-falta-container').innerHTML = faltaMailFotos.length
+    ? faltaMailFotos.map(a=>`<div class="pago-item" style="border-color:var(--rojo)33;background:var(--rojo)08;cursor:pointer;margin-bottom:.5rem" onclick="abrirContrato(${a.id})">
+        <div style="width:11px;height:11px;border-radius:50%;background:var(--rojo);flex-shrink:0"></div>
+        <div class="pago-info">
+          <div class="pago-concepto" style="font-size:1rem">${a.equipoNombre}</div>
+          <div class="pago-meta" style="font-size:.85rem;margin-top:3px">${a.cliente} · salió ${fmtD2(a.entregaFisicaFecha||a.inicio)}</div>
+        </div>
+        <span style="font-size:.7rem;color:var(--rojo);font-weight:700;white-space:nowrap">sin mandar</span>
+      </div>`).join('')
+    : '';
+
   // Confirmar retiro con el cliente: llegó la fecha de fin pero todavía nadie llamó al
   // cliente para confirmar que de verdad terminó de usarlo — no la ve taller (ver
   // confirmarRetiroConCliente / autoMarcarPendientesDeRetiro).
@@ -8866,7 +8902,7 @@ function applyDashCollapseState(key){
 // pantallas y ahi conviene poder tener varios abiertos a la vez (por eso "impVencHoy"
 // arranca abierto a proposito).
 const ACORDEON_INICIO = ['libreocupada','cobropend','fechasrotas','mantvence','horaspend','paraEntregar','confirmarRetiro','paraRetirar','vuelvenHoy','liberaSemana','problemas',
-  'solEspera','solicitudes','segcotiz','presuptaller','contratosListos','alqHoy','alqSemana','cargadoHoy','revtrim'];
+  'solEspera','solicitudes','segcotiz','presuptaller','contratosListos','mailFotosFalta','alqHoy','alqSemana','cargadoHoy','revtrim'];
 function toggleDashCollapse(key){
   dashCollapseOpen[key]=!dashCollapseOpen[key];
   if(dashCollapseOpen[key] && ACORDEON_INICIO.includes(key)){
@@ -13263,10 +13299,11 @@ function renderAlm(){
       const esRetiroHoy=retiroIds.has(a.id);
       const esFinPintado = f.getTime()===finPintado.getTime();
       const esUltimoDiaAbierto = (a.abierto||a.pickupPendiente) && !a.retiradoAnticipado && esFinPintado;
-      // Colores por SIGNIFICADO, no por equipo (Mateo, 25/11/26): verde = genera ingreso
-      // (entrega y abierto, con línea punteada para distinguirlo de una entrega común),
-      // rojo apagado = retiro, gris/punteado = en curso (sin cambios, ver alm-bloque-medio),
-      // ámbar = carga en depósito el día antes (sin cambios, más abajo). Antes el color
+      // Colores por SIGNIFICADO, no por equipo (Mateo, 25/11/26, ajustado 7/12/26): verde
+      // pleno = alquiler nuevo (entrega), verde más clarito + punteado = abierto (también
+      // genera ingreso, pero no es un alquiler nuevo arrancando ese día), rojo = retiro/
+      // termina, gris/punteado = en curso (sin cambios, ver alm-bloque-medio), ámbar =
+      // carga en depósito el día antes (sin cambios, más abajo). Antes el color
       // identificaba el EQUIPO (getEquipoColor); eso se sacó a propósito — ahora el nombre
       // del equipo va en el texto del bloque, no en el color.
       const etiqueta=a.equipoNombre.split(' ')[0];
@@ -13285,10 +13322,10 @@ function renderAlm(){
       if(esUltimoDiaAbierto && !esRetiroHoy){
         huboBloque=true;
         const tituloExtra = a.pickupPendiente ? ' — Hay que ir a buscarlo, taller todavía no lo retiró' : ' — Abierto, sin fecha de retiro confirmada todavía';
-        // Verde más oscuro que el de "Entrega" (#2e9e52) — Mateo pidió poder diferenciar
-        // de un vistazo el abierto/pendiente del que arranca hoy, sin depender solo del
-        // punteado blanco, que a veces no se nota en la celda chiquita del mes. (25/11/26.)
-        h+=`<div class="alm-bloque" style="background:#1b6b3a;color:#fff;outline:2px dashed #fff;outline-offset:-2px" onclick="verDetalleAlq(${a.id})" title="${a.equipoNombre} · ${a.cliente}${tituloExtra}">${etiqueta} <span style="opacity:.85;font-weight:500">· ${clienteCorto}</span></div>`;
+        // Verde más CLARO que el de "Entrega" (#2e9e52) — Mateo pidió poder diferenciar
+        // de un vistazo el abierto/pendiente del que arranca hoy: sigue siendo verde (es
+        // ingreso) pero más clarito, y mantiene el punteado como tercera pista. (7/12/26.)
+        h+=`<div class="alm-bloque" style="background:#a9dfba;color:#1b6b3a;outline:2px dashed #1b6b3a;outline-offset:-2px" onclick="verDetalleAlq(${a.id})" title="${a.equipoNombre} · ${a.cliente}${tituloExtra}">${etiqueta} <span style="opacity:.85;font-weight:500">· ${clienteCorto}</span></div>`;
       }
       // Los días del medio (ni entrega, ni retiro, ni el día que vence el abierto) quedan
       // en el estilo neutro de siempre — no son un movimiento de ESE día, el equipo solo
@@ -15032,7 +15069,16 @@ function renderContratoChecklist(tipo){
     // el mail con diseño y las fotos ya puestas solas, sin tocar nada más.
     // (enviarFotosMailCliente/demoMailSalidaCliente quedan en el código por si algún
     // día hace falta un respaldo manual, pero no se muestran más acá.)
-    h+=`<button onclick="enviarMailClienteAutomatico()" class="btn-nuevo" style="width:100%;margin-bottom:.5rem;background:#2e8018">📧 Enviar mail al cliente (con fotos y diseño)</button>`;
+    // Mateo, 7/12/26: "no hay dudas si me dice que lo mandó pero en realidad se
+    // olvidó" — este cartel no depende de que taller haya visto el relojito ni de
+    // lo que diga de memoria: mira MAILS_ENVIADOS (el registro que solo se llena
+    // cuando el envío terminó bien de verdad) y queda a la vista todo el tiempo
+    // que se tenga esta pantalla abierta, se haya mandado o no.
+    const mailDeEste = MAILS_ENVIADOS.find(m=>m.alquilerId===contratoAlqId);
+    h+= mailDeEste
+      ? `<div style="width:100%;background:var(--verde-light);color:var(--verde);font-size:.8rem;font-weight:700;padding:8px 10px;border-radius:8px;text-align:center;margin-bottom:.5rem">✓ Mail con fotos enviado a ${mailDeEste.email} el ${new Date(mailDeEste.fecha).toLocaleString('es-AR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}${mailDeEste.enviadoPor?' por '+mailDeEste.enviadoPor:''}</div>`
+      : `<div style="width:100%;background:var(--rojo-light,#f7dede);color:var(--rojo);font-size:.8rem;font-weight:700;padding:8px 10px;border-radius:8px;text-align:center;margin-bottom:.5rem">⚠️ Todavía falta mandar las fotos y el mail al cliente</div>`;
+    h+=`<button onclick="enviarMailClienteAutomatico()" class="btn-nuevo" style="width:100%;margin-bottom:.5rem;background:#2e8018">📧 ${mailDeEste?'Volver a mandar':'Enviar'} mail al cliente (con fotos y diseño)</button>`;
   } else {
     h+=`<button onclick="generarPDFChecklist('${tipo}')" class="btn-cop" style="width:100%;margin-bottom:.5rem">Generar PDF de ${tipo}</button>`;
   }
@@ -15264,6 +15310,28 @@ function fotosChecklistParaAdjuntar(c){
   return fotos;
 }
 async function enviarMailClienteAutomatico(){
+  // El botón se frena ACÁ, antes de cualquier otra cosa — ni bien se toca, antes de
+  // buscar fotos, bajar el PDF adjunto o llamar a la función. Antes el bloqueo
+  // pasaba recién más abajo (después de bajar el PDF de disponibilidad, que tarda
+  // un poco), así que un segundo toque rápido en el botón — muy fácil en el
+  // celular cuando no se ve que "ya está haciendo algo" — arrancaba una SEGUNDA
+  // llamada completa en paralelo, antes de que la primera llegara a bloquearlo.
+  // Eso fue lo que mandó 3 mails iguales al mismo cliente (encontrado el 7/12/26
+  // revisando el reclamo de Mateo). Con el guard de "ya está enviando, ignorar"
+  // de acá abajo, un toque de más ahora no hace nada en vez de mandar otro mail.
+  const btn = document.activeElement;
+  const htmlOriginal = btn && btn.tagName==='BUTTON' ? btn.innerHTML : null;
+  if(btn && btn.tagName==='BUTTON'){
+    if(btn.disabled) return;
+    // Relojito girando, no solo el texto "Enviando..." — pedido de Mateo el 7/12/26,
+    // tras lo de los mails duplicados: que se vea clarísimo que ya está mandando
+    // algo, para que a nadie se le ocurra tocar el botón de nuevo pensando que no
+    // pasó nada. Reusa la misma animación "girar" de la pantalla de "Entrando..."
+    // al abrir la app, ya definida en el <style> del principio del archivo.
+    btn.disabled=true;
+    btn.innerHTML = '<span style="display:inline-block;width:13px;height:13px;border:2px solid rgba(255,255,255,.45);border-top-color:#fff;border-radius:50%;animation:girar .7s linear infinite;vertical-align:-2px;margin-right:7px"></span>Enviando...';
+  }
+  try{
   const a=ALQUILERES.find(x=>x.id===contratoAlqId); if(!a) return;
   const cl=CLIENTES.find(x=>x.id===a.clienteId);
   if(!cl || !cl.email){
@@ -15363,18 +15431,16 @@ async function enviarMailClienteAutomatico(){
     </div>
   </body></html>`;
 
-  const btn = document.activeElement;
-  const textoOriginal = btn && btn.tagName==='BUTTON' ? btn.textContent : null;
-  if(btn && btn.tagName==='BUTTON'){ btn.disabled=true; btn.textContent='Enviando...'; }
+  // El Authorization va con el token de la sesión REAL de quien está usando la
+  // app (no la clave pública sb_publishable, que ve cualquiera que abra "Ver
+  // código fuente" en rentaz123.github.io) — así la función puede confirmar del
+  // otro lado que quien llama es un usuario de Rentaz con sesión iniciada, y no
+  // cualquiera en internet que haya encontrado la URL de la función (hallazgo
+  // del filtro de seguridad pedido por Mateo el 7/12/26 — ver nota en la función
+  // "enviar-mail-cliente", archivo PEGAR-7).
+  let resp, out;
   try{
-    // El Authorization va con el token de la sesión REAL de quien está usando la
-    // app (no la clave pública sb_publishable, que ve cualquiera que abra "Ver
-    // código fuente" en rentaz123.github.io) — así la función puede confirmar del
-    // otro lado que quien llama es un usuario de Rentaz con sesión iniciada, y no
-    // cualquiera en internet que haya encontrado la URL de la función (hallazgo
-    // del filtro de seguridad pedido por Mateo el 7/12/26 — ver nota en la función
-    // "enviar-mail-cliente", archivo PEGAR-7).
-    const resp = await fetch(`${SB_URL}/functions/v1/enviar-mail-cliente`, {
+    resp = await fetch(`${SB_URL}/functions/v1/enviar-mail-cliente`, {
       method:'POST',
       headers:{'Content-Type':'application/json', 'Authorization':'Bearer '+(sbSesion?.access_token||SB_KEY), 'apikey':SB_KEY},
       body: JSON.stringify({
@@ -15388,21 +15454,28 @@ async function enviarMailClienteAutomatico(){
         ]
       })
     });
-    const out = await resp.json().catch(()=>({}));
-    if(!resp.ok || out.error){
-      alert('No se pudo mandar el mail.\n\n' + (out.error || `Error del servidor (${resp.status})`) + '\n\nSi todavía no configuraste el envío por Supabase, usá "Enviar mail al cliente" (el manual) mientras tanto.');
-      return;
-    }
-    registrarMailEnviado({
-      clienteId: cl.id, cliente: cl.nombre, email: cl.email,
-      alquilerId: a.id, equipoNombre: a.equipoNombre,
-      fotos: fotos.length, enviadoPor: nombreQuienManda || firmaNombre
-    });
-    alert(`Listo. El mail con ${fotos.length} foto${fotos.length!==1?'s':''} se mandó a ${cl.email}.`);
   }catch(e){
     alert('No se pudo conectar con el servicio de envío.\n\n' + e.message + '\n\nUsá "Enviar mail al cliente" (el manual) mientras tanto.');
+    return;
+  }
+  out = await resp.json().catch(()=>({}));
+  if(!resp.ok || out.error){
+    alert('No se pudo mandar el mail.\n\n' + (out.error || `Error del servidor (${resp.status})`) + '\n\nSi todavía no configuraste el envío por Supabase, usá "Enviar mail al cliente" (el manual) mientras tanto.');
+    return;
+  }
+  registrarMailEnviado({
+    clienteId: cl.id, cliente: cl.nombre, email: cl.email,
+    alquilerId: a.id, equipoNombre: a.equipoNombre,
+    fotos: fotos.length, enviadoPor: nombreQuienManda || firmaNombre
+  });
+  alert(`Listo. El mail con ${fotos.length} foto${fotos.length!==1?'s':''} se mandó a ${cl.email}.`);
+  // El cartel "Falta mandar fotos y mail" del Inicio y el aviso de esta misma
+  // pantalla (ver renderContratoChecklist) miran MAILS_ENVIADOS: refrescar los dos
+  // acá para que el envío recién hecho se refleje sin tener que salir y volver a entrar.
+  renderDashboard();
+  if(contratoAlqId===a.id) renderContratoChecklist('salida');
   }finally{
-    if(btn && btn.tagName==='BUTTON'){ btn.disabled=false; btn.textContent=textoOriginal; }
+    if(btn && btn.tagName==='BUTTON'){ btn.disabled=false; btn.innerHTML=htmlOriginal; }
   }
 }
 function demoMailSalidaCliente(){
