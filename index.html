@@ -19577,8 +19577,8 @@ function resumenAlquilerHTML(a){
 ${a.precio?fila('Alquiler', fmt(a.precio)+(detalleSinEquipo?`<div style="font-weight:500;color:var(--txt2);font-size:.78rem;margin-top:1px">${detalleSinEquipo}</div>`:'')):''}
     ${(a.precioEspecial && !notaYaEstaEnDetalle)?fila('Precio especial', (a.precioEspecialNota||'').trim() || 'Sí (negociado con el cliente)'):''}
     ${a.fVal?fila('Flete ('+a.fTransportista+')', fmt(a.fVal)+(detalleFlete?`<div style="font-weight:500;color:var(--txt2);font-size:.78rem;margin-top:1px">${detalleFlete}</div>`:'')):''}
-    ${(a.fTransportistaIda && a.fTransportistaIda!==a.fTransportista)?fila('Transportista de ida', `${a.fTransportistaIda}${a.fCostoIdaOverride!=null?' — '+fmt(a.fCostoIdaOverride):''}`):''}
-    ${(a.fTransportistaRetiro && a.fTransportistaRetiro!==a.fTransportista)?fila('Transportista del retiro', `${a.fTransportistaRetiro}${a.fCostoVueltaOverride!=null?' — '+fmt(a.fCostoVueltaOverride):''}`):''}
+    ${(a.fTransportistaIda && a.fTransportistaIda!==a.fTransportista)?fila('Transportista de ida', `${a.fTransportistaIda} — ${fmt(costoIdaExtra(a))}`):''}
+    ${(a.fTransportistaRetiro && a.fTransportistaRetiro!==a.fTransportista)?fila('Transportista del retiro', `${a.fTransportistaRetiro} — ${fmt(costoVueltaExtra(a))}`):''}
     ${a.fleteViajaConId?fila('Viaje compartido', `Va en el mismo camión que otro equipo${a.fleteEsElPrincipal?' — el costo del flete cuenta acá':' — el costo del flete cuenta en el otro alquiler, no acá'}`):''}
     ${a.fleteEspecial?fila('Flete especial', a.fleteEspecialNota || 'Sí (negociado con el cliente)'):''}
     ${(a.fExtras&&a.fExtras.length)?a.fExtras.map(x=>fila(x.concepto, fmt(x.monto))).join(''):''}
@@ -19765,21 +19765,18 @@ function verDetalleAlq(id){
 // fletes) — el otro queda marcado como "viaja junto" y no genera eventos propios en
 // fleteEventos(), para no duplicar el viaje ni el costo.
 // Deja registrado que el TRAMO DE VUELTA (retiro) lo hizo un fletero distinto del que
-// figura como transportista principal del alquiler (ej: Alejandro entregó, pero lo retiró
-// Rosso u otro). No modifica el monto cobrado — solo cómo se reparte en el reporte de
-// Fletes, para que cada uno vea reflejados los viajes que realmente hizo.
-// Permite reasignar el fletero de UN tramo del flete (ida/entrega o vuelta/retiro) por
-// separado, y opcionalmente cargarle un costo propio distinto de la mitad automática del
-// flete total. Pensado para el caso de un fletero externo que se usa solo ocasionalmente
-// en un tramo puntual (ej: retira un camión distinto por un problema puntual de agenda),
-// con un costo negociado aparte.
+// figura como transportista principal del alquiler (ej: Zap entregó, pero lo retiró
+// Rosso u otro). Permite reasignar el fletero de UN tramo del flete (ida/entrega o
+// vuelta/retiro) por separado, con su propio costo. Pensado para el caso de un fletero
+// externo que hace solo un tramo puntual (ej: retira un camión distinto por un problema
+// de agenda), con un costo propio que se le paga aparte.
 // a.fTransportistaIda / a.fTransportistaRetiro: quién hace cada tramo. Si no están cargados
 // (null), se asume que lo hace a.fTransportista (el fletero "oficial" del alquiler), igual
 // que antes.
-// a.fCostoIdaOverride / a.fCostoVueltaOverride: costo puntual de ESE tramo, si se cargó uno
-// explícito distinto de la mitad automática. Si se carga el costo de un solo tramo, el otro
-// se ajusta solo para que la suma siga dando el total del flete (a.fVal + extras) — salvo
-// que el otro tramo YA tenga su propio costo cargado, en cuyo caso no se toca.
+// a.fCostoIdaExtra / a.fCostoVueltaExtra: costo de ESE tramo cuando lo hace un fletero
+// distinto del oficial. Mateo, 9/12/26: es un viaje real aparte, así que se SUMA al total
+// que paga el cliente (ver costoFleteTramosExtra/recalcularTotalesAlq) — el flete oficial
+// (a.fVal) no se toca ni se reparte entre los dos tramos.
 // ── EL TOTAL DE UN ALQUILER, EN UN SOLO LUGAR ──────────────────────────────
 // El alquiler y el flete se suman, y sobre esa suma se calcula el IVA. Confirmado por
 // Mateo el 11/9/26: "el flete sale en la factura con IVA; a la suma de las dos cosas se
@@ -19799,10 +19796,29 @@ function verDetalleAlq(id){
 function fleteCambioMonto(a){
   return (a && a.fleteCambio && a.fleteCambio.monto>0) ? a.fleteCambio.monto : 0;
 }
+// Cuánto cobra aparte el fletero de un tramo (ida o vuelta) cuando es DISTINTO del
+// transportista oficial del alquiler — ver cambiarFletero(). Es un viaje real aparte, así
+// que se suma a lo que paga el cliente; no reemplaza ni reparte el flete oficial (a.fVal).
+// Mateo, 9/12/26: "no me sumaste en el total los 110000 de rosso" — antes este costo solo
+// se usaba para el reporte de Fletes (de dónde sale la plata para pagarle a cada uno) y no
+// entraba en lo que se le cobraba al cliente.
+// Antes del 9/12/26 este costo se guardaba en a.fCostoIdaOverride/a.fCostoVueltaOverride
+// (se usaba solo para repartir el reporte de Fletes, no se sumaba al cliente). Los
+// alquileres ya cargados con esos nombres viejos siguen andando: se lee el nombre nuevo y,
+// si no está, el viejo.
+function costoIdaExtra(a){ return a.fCostoIdaExtra!=null ? a.fCostoIdaExtra : (a.fCostoIdaOverride||0); }
+function costoVueltaExtra(a){ return a.fCostoVueltaExtra!=null ? a.fCostoVueltaExtra : (a.fCostoVueltaOverride||0); }
+function costoFleteTramosExtra(a){
+  if(!a) return 0;
+  let extra=0;
+  if(a.fTransportistaIda && a.fTransportistaIda!==a.fTransportista) extra+=costoIdaExtra(a);
+  if(a.fTransportistaRetiro && a.fTransportistaRetiro!==a.fTransportista) extra+=costoVueltaExtra(a);
+  return extra;
+}
 function recalcularTotalesAlq(a){
   if(!a) return a;
   const extras=(a.fExtras||[]).reduce((s,x)=>s+(x.monto||0),0);
-  a.sub=(a.precio||0)+(a.fVal||0)+extras+fleteCambioMonto(a);
+  a.sub=(a.precio||0)+(a.fVal||0)+extras+fleteCambioMonto(a)+costoFleteTramosExtra(a);
   a.iva=a.sinFactura?0:(a.sub||0)*0.21;
   a.tot=(a.sub||0)+(a.iva||0);
   return a;
@@ -19896,34 +19912,39 @@ async function cargarViajeEnFalso(id){
     : `Viaje en falso cargado.\n\nCosto de ${quien}: ${fmt(costo)}\nNo se le factura al cliente — lo absorbe Rentaz.`);
 }
 
+// Mateo, 9/12/26: "no me sumaste en el total los 110000 de rosso" — cuando el tramo lo hace
+// un fletero DISTINTO del oficial, su costo es un viaje real aparte y se SUMA a lo que paga
+// el cliente (ver costoFleteTramosExtra / recalcularTotalesAlq). El flete oficial (a.fVal)
+// no se toca ni se reparte: sigue siendo el costo del tramo que sigue haciendo el oficial.
 async function cambiarFletero(id){
   const a=ALQUILERES.find(x=>x.id===id); if(!a) return;
   if(!a.fTransportista || a.fTransportista==='Sin flete'){ alert('Este alquiler no tiene flete asignado.'); return; }
   const esIda = await confirmSiNo('¿Qué tramo del flete querés cambiar?', {si:'Ida (entrega)', no:'Vuelta (retiro)'});
-  const montoTotal=(a.fVal||0)+(a.fExtras?a.fExtras.reduce((s,x)=>s+x.monto,0):0);
   const transportistaActual = esIda ? (a.fTransportistaIda || a.fTransportista) : (a.fTransportistaRetiro || a.fTransportista);
   const otroTransportista = esIda ? (a.fTransportistaRetiro || a.fTransportista) : (a.fTransportistaIda || a.fTransportista);
   const nombre = (prompt(`¿Quién hace el tramo de ${esIda?'ida (entrega)':'vuelta (retiro)'}? (podés escribir un fletero externo). El otro tramo lo hace ${otroTransportista}.`, transportistaActual)||'').trim();
   if(!nombre) return;
-  const costoActual = esIda
-    ? (a.fCostoIdaOverride!=null ? a.fCostoIdaOverride : montoTotal/2)
-    : (a.fCostoVueltaOverride!=null ? a.fCostoVueltaOverride : montoTotal/2);
-  const costoStr = prompt(`Costo de este tramo (dejalo como está si no cambia). Total del flete: ${fmt(montoTotal)}`, String(Math.round(costoActual)));
+  const esElOficial = nombre===a.fTransportista;
+  if(esElOficial){
+    if(esIda){ a.fTransportistaIda=null; a.fCostoIdaExtra=null; }
+    else { a.fTransportistaRetiro=null; a.fCostoVueltaExtra=null; }
+    recalcularTotalesAlq(a);
+    marcarAccionUndo(`Volver a poner a ${nombre} en el tramo de ${esIda?'ida':'vuelta'} de "${a.equipoNombre}" — cliente ${a.cliente}`, 'alquileres');
+    guardar(); refrescarDetalleAlqSiAbierto(id); renderAlq(); renderDashboard(); renderReportes();
+    alert(`Tramo de ${esIda?'ida (entrega)':'vuelta (retiro)'} vuelve a ser de ${nombre} — sin costo aparte.`);
+    return;
+  }
+  const costoActual = esIda ? costoIdaExtra(a) : costoVueltaExtra(a);
+  const costoStr = prompt(`¿Cuánto cobra ${nombre} por este tramo? Se SUMA al total que paga el cliente (el flete de ${a.fTransportista}, ${fmt(a.fVal||0)}, sigue igual).`, costoActual?String(Math.round(costoActual)):'');
   if(costoStr===null) return;
   const costoNum = parseFloat(costoStr.replace(/\./g,'').replace(',','.'));
-  const costo = isNaN(costoNum) ? costoActual : costoNum;
-  const esElOficial = nombre===a.fTransportista;
-  const esElValorAutomatico = Math.abs(costo - montoTotal/2) < 0.5;
-  if(esIda){
-    a.fTransportistaIda = esElOficial ? null : nombre;
-    a.fCostoIdaOverride = (esElValorAutomatico && a.fCostoVueltaOverride==null) ? null : costo;
-  } else {
-    a.fTransportistaRetiro = esElOficial ? null : nombre;
-    a.fCostoVueltaOverride = (esElValorAutomatico && a.fCostoIdaOverride==null) ? null : costo;
-  }
-  marcarAccionUndo(`Cambiar fletero de ${esIda?'ida':'vuelta'} de "${a.equipoNombre}" a ${nombre} — cliente ${a.cliente}`, 'alquileres');
-  guardar(); refrescarDetalleAlqSiAbierto(id); renderAlq();
-  alert(`Tramo de ${esIda?'ida (entrega)':'vuelta (retiro)'} asignado a ${nombre} — costo ${fmt(costo)}. El otro tramo se ajustó para que la suma siga dando ${fmt(montoTotal)} (salvo que ya tuviera su propio costo cargado).`);
+  const costo = isNaN(costoNum) ? 0 : costoNum;
+  if(esIda){ a.fTransportistaIda = nombre; a.fCostoIdaExtra = costo; }
+  else { a.fTransportistaRetiro = nombre; a.fCostoVueltaExtra = costo; }
+  recalcularTotalesAlq(a);
+  marcarAccionUndo(`Asignar fletero de ${esIda?'ida':'vuelta'} (${nombre}, ${fmt(costo)}) en "${a.equipoNombre}" — cliente ${a.cliente}`, 'alquileres');
+  guardar(); refrescarDetalleAlqSiAbierto(id); renderAlq(); renderDashboard(); renderReportes();
+  alert(`Listo. ${nombre} hace el tramo de ${esIda?'ida (entrega)':'vuelta (retiro)'} por ${fmt(costo)} — se suma al total que paga el cliente.`);
 }
 
 function abrirViajeCompartido(id){
@@ -24702,23 +24723,22 @@ function fleteEventos(a){
     ? (a.retiroFisicoFecha || (fechaRetiroEfectiva && fechaRetiroEfectiva<=hoy ? fechaRetiroEfectiva : null))
     : null;
   // El fletero de cada tramo puede ser distinto del que figura como transportista "oficial"
-  // del alquiler (ej. Alejandro entrega, pero retira Rosso u otro externo puntual) —
+  // del alquiler (ej. Zap entrega, pero retira Rosso u otro externo puntual) —
   // a.fTransportistaIda / a.fTransportistaRetiro lo registran si se marcó explícitamente con
-  // "Cambiar fletero". El monto total (fVal + extras) NO se toca (se sigue cobrando lo mismo
-  // al cliente); solo se reasigna cómo se reparte entre los dos tramos en el reporte de
-  // Fletes. Por defecto cada tramo es la mitad, salvo que se haya cargado un costo puntual
-  // para alguno de los dos (a.fCostoIdaOverride / a.fCostoVueltaOverride) — ver cambiarFletero().
+  // "Cambiar fletero". Mateo, 9/12/26: cuando el tramo es de otro fletero, su costo
+  // (a.fCostoIdaExtra / a.fCostoVueltaExtra) es un viaje real aparte — se SUMA a lo que paga
+  // el cliente (ver recalcularTotalesAlq), no se descuenta del flete oficial. El tramo que
+  // sigue siendo del oficial se queda con TODO el pozo (fVal + extras) — solo se parte a la
+  // mitad cuando los dos tramos siguen siendo del mismo fletero oficial, como un viaje
+  // redondo normal.
   const transportistaIda = a.fTransportistaIda || a.fTransportista;
   const transportistaVuelta = a.fTransportistaRetiro || a.fTransportista;
-  const hasIdaOv = a.fCostoIdaOverride!=null, hasVueltaOv = a.fCostoVueltaOverride!=null;
+  const idaOv = !!(a.fTransportistaIda && a.fTransportistaIda!==a.fTransportista);
+  const vueltaOv = !!(a.fTransportistaRetiro && a.fTransportistaRetiro!==a.fTransportista);
   let montoIda, montoVuelta;
+  montoIda = idaOv ? costoIdaExtra(a) : ((fechaVuelta && !vueltaOv) ? montoTotal/2 : montoTotal);
   if(fechaVuelta){
-    if(hasIdaOv && hasVueltaOv){ montoIda=a.fCostoIdaOverride; montoVuelta=a.fCostoVueltaOverride; }
-    else if(hasIdaOv){ montoIda=a.fCostoIdaOverride; montoVuelta=Math.max(0, montoTotal-montoIda); }
-    else if(hasVueltaOv){ montoVuelta=a.fCostoVueltaOverride; montoIda=Math.max(0, montoTotal-montoVuelta); }
-    else { montoIda=montoTotal/2; montoVuelta=montoTotal/2; }
-  } else {
-    montoIda = hasIdaOv ? a.fCostoIdaOverride : montoTotal;
+    montoVuelta = vueltaOv ? costoVueltaExtra(a) : (idaOv ? montoTotal : montoTotal/2);
   }
   // Km reales del viaje (los que se tipean en "Flete por km" cuando es fuera de Rafaela,
   // ej. Sunchales) — Mateo, 2/12/26: quería confirmar que ese dato de Rosso no se perdía.
