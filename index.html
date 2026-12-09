@@ -3691,7 +3691,14 @@ function aplicarEstadoRemoto(estado, esSincroTiempoReal){
   localStorage.setItem('rtz_eqservicios', JSON.stringify(EQ_SERVICIOS));
   localStorage.setItem('rtz_eqincidencias', JSON.stringify(EQ_INCIDENCIAS));
   localStorage.setItem('rtz_planilla_riv', JSON.stringify(PLANILLA_RIV));
-  localStorage.setItem('rtz_contratos', JSON.stringify(CONTRATOS));
+  // Mismo motivo que en guardarContratos() (9/12/26): este bloque puede superar lo que
+  // el navegador deja guardar (fotos de checklists acumuladas). Sin try/catch, el error
+  // cortaba acá mismo y las líneas de abajo (solicitudes, poblarSelectsFlete, el aviso de
+  // cambio remoto) nunca llegaban a correr cuando entraba una sincronización en tiempo real.
+  // Y, para que la copia local no vuelva a llenarse con el tiempo, se guarda sin las
+  // fotos (contratosSinFotosParaCache) — esas quedan solo en Supabase.
+  try{ localStorage.setItem('rtz_contratos', JSON.stringify(contratosSinFotosParaCache())); }
+  catch(e){ console.warn('No se pudo guardar la copia local de contratos (localStorage lleno) — sigue andando con Supabase.', e); }
   localStorage.setItem('rtz_solicitudes_largas', JSON.stringify(SOLICITUDES_LARGAS));
   localStorage.setItem('rtz_solicitudes_espera', JSON.stringify(SOLICITUDES_ESPERA));
   if(typeof poblarSelectsFlete==='function') poblarSelectsFlete();
@@ -7739,7 +7746,41 @@ function guardarPlanillaRiv(){ localStorage.setItem('rtz_planilla_riv', JSON.str
 
 // ── CONTRATO + CHECKLIST DE SALIDA/ENTRADA (por alquiler) ──────
 let CONTRATOS = JSON.parse(localStorage.getItem('rtz_contratos') || '{}'); // { [alquilerId]: {numero, checklistSalida, checklistEntrada} }
-function guardarContratos(){ localStorage.setItem('rtz_contratos', JSON.stringify(CONTRATOS)); sincronizarFirebase(); }
+// Mateo, 9/12/26: "no me deja completar el checklist, ni en la PC ni en el celular" —
+// la consola mostró "QuotaExceededError: rtz_contratos exceeded the quota". CONTRATOS
+// guarda las fotos de TODOS los checklists de salida/entrada de TODA la historia, como
+// texto (base64) — con los meses, ese único bloque creció más allá de lo que el
+// navegador deja guardar en localStorage (un límite del navegador, no de Supabase).
+// Como esta función no tenía try/catch, el error cortaba TODO lo que seguía en la misma
+// función que la llamó a mitad de camino — en abrirContrato(), antes de la línea que
+// muestra el modal, así que tocar el botón no hacía nada (ni error visible, ni modal).
+// localStorage acá es solo una copia de respaldo para abrir más rápido sin internet; el
+// dato real vive en Supabase (sincronizarFirebase, la llamada que sigue). Si la copia
+// local no entra, no hay que perder por eso el guardado de verdad ni trabar la pantalla.
+// Mateo, 9/12/26: "¿no tiene sentido hacer que las fotos no ocupen lugar?" — tiene
+// razón: el try/catch de arriba evita que la app se trabe, pero la copia local seguía
+// intentando guardar las fotos (lo pesado) y fallando en silencio cada vez, sin crecer
+// nunca más chica. Acá se saca lo pesado ANTES de guardar localmente: la copia local
+// guarda fecha/hora/responsable/items/observaciones (lo que hace falta para abrir
+// rápido sin internet), pero NO las fotos — esas quedan solo en Supabase, que no tiene
+// este límite de tamaño. Así la copia local deja de crecer para siempre y no vuelve a
+// toparse con la cuota. Mientras haya internet no se nota: las fotos se ven igual,
+// recién llegadas de Supabase — el in-memory CONTRATOS que usa el resto de la app no
+// se toca, solo lo que se escribe en el disco del navegador.
+function contratosSinFotosParaCache(){
+  const sinFotos = campo => campo ? {...campo, fotosGenerales: undefined, fotosExtra: undefined} : campo;
+  const liviano = {};
+  for(const id in CONTRATOS){
+    const c = CONTRATOS[id];
+    liviano[id] = {...c, checklistSalida: sinFotos(c.checklistSalida), checklistEntrada: sinFotos(c.checklistEntrada)};
+  }
+  return liviano;
+}
+function guardarContratos(){
+  try{ localStorage.setItem('rtz_contratos', JSON.stringify(contratosSinFotosParaCache())); }
+  catch(e){ console.warn('No se pudo guardar la copia local de contratos (localStorage lleno) — sigue guardando en Supabase.', e); }
+  sincronizarFirebase();
+}
 /* ── NUMERACIÓN DE CONTRATOS ───────────────────────────────────────────────
    El 12893 fue un arranque a ojo del día que se armó esto, así que los números
    que viene dando la app no son los de los contratos de verdad.
