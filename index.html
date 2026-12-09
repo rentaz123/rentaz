@@ -1948,6 +1948,7 @@ Presupuesto v&aacute;lido por 15 d&iacute;as, sujeto a disponibilidad de equipos
       <div class="flt-row">
         <button class="btn-nuevo" id="btn-nuevo-equipo" onclick="abrirModalEquipoNuevo()" style="margin-right:8px">+ Agregar equipo</button>
         <button class="btn-lim" onclick="generarPDFDisponibilidadFlota()" style="margin-right:8px">Disponibilidad (PDF)</button>
+        <button class="btn-lim" onclick="generarPDFVencimientosFlota()" style="margin-right:8px">Listado para Adriana (PDF)</button>
         <button class="flt-btn active" onclick="filtEq('todos',this)">Todos</button>
         <button class="flt-btn" onclick="filtEq('disponible',this)">Disponibles</button>
         <button class="flt-btn" onclick="filtEq('alquilado',this)">Alquilados</button>
@@ -13617,6 +13618,86 @@ function generarPDFDisponibilidadFlota(){
   setTimeout(()=>{ w.print(); URL.revokeObjectURL(url); }, 700);
 }
 
+// ── LISTADO DE FLOTA PARA ADRIANA (vencimientos) ────────────────────────────
+// Mateo, 9/12/26: un PDF aparte (no toca los checklist de salida/entrada de
+// cada alquiler, esos quedan igual) con el detalle técnico de CADA máquina
+// física — no agrupado por modelo, porque cada unidad tiene su propio N° de
+// serie y dominio — para que Adriana lo cargue en sus sistemas. Tiene un
+// período de vigencia (ej. 1/1/27 al 31/3/27) que se renueva cada 3 meses:
+// por eso pide las fechas cada vez en vez de calcularlas solas, para no
+// adivinar mal a qué trimestre corresponde cuando se genere la próxima vez.
+function generarPDFVencimientosFlota(){
+  const desde = prompt('Vigencia DESDE (día/mes/año) — por ejemplo 1/1/2027:', '1/1/2027');
+  if(desde===null) return;
+  const hasta = prompt('Vigencia HASTA (día/mes/año) — por ejemplo 31/3/2027:', '31/3/2027');
+  if(hasta===null) return;
+  const filas = equiposOrdenados().map(e=>({
+    nombre: e.nombre,
+    nInterno: e.nInterno||'—',
+    marca: e.marca||'—',
+    modelo: e.modelo||'—',
+    anio: e.anio||'—',
+    nSerie: e.nSerie||'—',
+    dominio: e.dominio||'—',
+  }));
+  const MESES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+  const ahora=new Date();
+  const fechaLarga=`Rafaela, ${ahora.getDate()} de ${MESES[ahora.getMonth()]} de ${ahora.getFullYear()}`;
+  const logo=LOGO_B64;
+  const filasHtml = filas.map(f=>`<tr>
+    <td style="padding:8px 6px;font-size:11.5px">${f.nombre}</td>
+    <td style="padding:8px 6px;font-size:11.5px;color:#555">${f.nInterno}</td>
+    <td style="padding:8px 6px;font-size:11.5px;color:#555">${f.marca}</td>
+    <td style="padding:8px 6px;font-size:11.5px;color:#555">${f.modelo}</td>
+    <td style="padding:8px 6px;font-size:11.5px;color:#555">${f.anio}</td>
+    <td style="padding:8px 6px;font-size:11.5px;color:#555">${f.nSerie}</td>
+    <td style="padding:8px 6px;font-size:11.5px;color:#555">${f.dominio}</td>
+  </tr>`).join('');
+  const pdfHtml=`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Listado de flota - Rentaz</title>
+  <style>
+    @page { margin: 8mm 10mm; }
+    *{box-sizing:border-box;margin:0;padding:0;}
+    body{font-family:Arial,sans-serif;color:#111;font-size:13px;background:#fff;}
+    @media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact;}}
+    .hdr{width:100%;position:relative;overflow:hidden;background:#3da820;height:96px;}
+    .hdr-logo{position:absolute;left:0;top:0;bottom:0;width:290px;background:#000;display:flex;align-items:center;padding:14px 24px;
+      clip-path:polygon(0 0, 260px 0, 230px 100%, 0 100%);}
+    .hdr-logo img{width:170px;display:block;}
+    .hdr-right{position:absolute;right:0;top:0;bottom:0;left:220px;display:flex;align-items:center;justify-content:flex-end;padding:14px 32px;}
+    .hdr-titulo{font-size:26px;font-weight:700;color:#fff;letter-spacing:1px;line-height:1.2;text-align:right}
+    .body{padding:26px 36px 20px;}
+    .fecha{text-align:right;font-size:13px;color:#222;margin-bottom:10px;}
+    .vigencia{background:#eef6ea;border:1px dashed #3da820;border-radius:8px;padding:10px 14px;font-size:13px;color:#2e8018;font-weight:700;margin-bottom:16px;text-align:center}
+    table{width:100%;border-collapse:collapse;margin-bottom:10px;}
+    thead tr{border-bottom:2px solid #3da820;}
+    thead th{padding:7px 6px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#333;text-align:left;}
+    tbody tr{border-top:1px solid #eee;}
+    .footer{display:flex;justify-content:space-between;align-items:flex-end;border-top:1px solid #ddd;padding:12px 36px 12px;background:#fff;margin-top:24px;}
+    .footer-datos{font-size:10px;color:#333;line-height:2;font-weight:700;}
+    .footer-datos span{font-weight:400;color:#666;}
+  </style></head><body>
+  <div class="hdr">
+    <div class="hdr-logo"><img src="${logo}" alt="Rentaz"></div>
+    <div class="hdr-right"><div class="hdr-titulo">LISTADO<br>DE FLOTA</div></div>
+  </div>
+  <div class="body">
+    <div class="fecha">${fechaLarga}</div>
+    <div class="vigencia">Vigencia: ${desde} al ${hasta}</div>
+    <table>
+      <thead><tr><th>Equipo</th><th>N° interno</th><th>Marca</th><th>Modelo</th><th>Año</th><th>N° de serie</th><th>Dominio</th></tr></thead>
+      <tbody>${filasHtml}</tbody>
+    </table>
+  </div>
+  <div class="footer">
+    <div class="footer-datos">Rentaz S.A<span>Conscripto Zurbriggen 785, Rafaela, Santa Fe</span><span>Tel: 3492-693524</span><span>www.rentazmaquinarias.com</span></div>
+  </div>
+  </body></html>`;
+  const blob = new Blob([pdfHtml], {type:'text/html'});
+  const url = URL.createObjectURL(blob);
+  const w=window.open(url, '_blank', 'width=820,height=1050');
+  setTimeout(()=>{ w.print(); URL.revokeObjectURL(url); }, 700);
+}
+
 // ── PUESTA AL DÍA DE LA FLOTA ──────────────────────────────────────────────
 // Al 9/9/2026 había 10 máquinas trabadas por alquileres que nunca se cerraron —
 // una de junio llevaba 72 días "en obra". Mientras figuran ocupadas, la app no
@@ -15144,7 +15225,7 @@ function renderContratoChecklist(tipo){
     h+= mailDeEste
       ? `<div style="width:100%;background:var(--verde-light);color:var(--verde);font-size:.8rem;font-weight:700;padding:8px 10px;border-radius:8px;text-align:center;margin-bottom:.5rem">✓ Mail con fotos enviado a ${mailDeEste.email} el ${new Date(mailDeEste.fecha).toLocaleString('es-AR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}${mailDeEste.enviadoPor?' por '+mailDeEste.enviadoPor:''}</div>`
       : `<div style="width:100%;background:var(--rojo-light,#f7dede);color:var(--rojo);font-size:.8rem;font-weight:700;padding:8px 10px;border-radius:8px;text-align:center;margin-bottom:.5rem">⚠️ Todavía falta mandar las fotos y el mail al cliente</div>`;
-    h+=`<button onclick="enviarMailClienteAutomatico()" class="btn-nuevo" style="width:100%;margin-bottom:.5rem;background:#2e8018">📧 ${mailDeEste?'Volver a mandar':'Enviar'} mail al cliente (con fotos y diseño)</button>`;
+    h+=`<button onclick="enviarMailClienteAutomatico(this)" class="btn-nuevo" style="width:100%;margin-bottom:.5rem;background:#2e8018">📧 ${mailDeEste?'Volver a mandar':'Enviar'} mail al cliente (con fotos y diseño)</button>`;
   } else {
     h+=`<button onclick="generarPDFChecklist('${tipo}')" class="btn-cop" style="width:100%;margin-bottom:.5rem">Generar PDF de ${tipo}</button>`;
   }
@@ -15375,7 +15456,7 @@ function fotosChecklistParaAdjuntar(c){
   });
   return fotos;
 }
-async function enviarMailClienteAutomatico(){
+async function enviarMailClienteAutomatico(btnEl){
   // El botón se frena ACÁ, antes de cualquier otra cosa — ni bien se toca, antes de
   // buscar fotos, bajar el PDF adjunto o llamar a la función. Antes el bloqueo
   // pasaba recién más abajo (después de bajar el PDF de disponibilidad, que tarda
@@ -15385,7 +15466,12 @@ async function enviarMailClienteAutomatico(){
   // Eso fue lo que mandó 3 mails iguales al mismo cliente (encontrado el 7/12/26
   // revisando el reclamo de Mateo). Con el guard de "ya está enviando, ignorar"
   // de acá abajo, un toque de más ahora no hace nada en vez de mandar otro mail.
-  const btn = document.activeElement;
+  // Mateo, 9/12/26: "no vi el relojito" — antes esto se agarraba de
+  // document.activeElement (el elemento "enfocado"), pero en iPhone/Safari tocar un
+  // botón no siempre lo deja enfocado (es una rareza conocida de iOS) — ahí btn daba
+  // null y el relojito nunca se armaba, aunque en PC sí se veía. Ahora el botón se
+  // pasa directo desde el onclick ("this"), sin depender de qué esté enfocado.
+  const btn = btnEl;
   const htmlOriginal = btn && btn.tagName==='BUTTON' ? btn.innerHTML : null;
   if(btn && btn.tagName==='BUTTON'){
     if(btn.disabled) return;
@@ -15465,7 +15551,13 @@ async function enviarMailClienteAutomatico(){
     if(rPdf.ok){
       const blobPdf = await rPdf.blob();
       const b64Pdf = await new Promise((res,rej)=>{ const fr=new FileReader(); fr.onload=()=>res(String(fr.result).split(',')[1]); fr.onerror=rej; fr.readAsDataURL(blobPdf); });
-      pdfFlotaAdjunto = {filename:'Disponibilidad de flota - Rentaz.pdf', contentBase64:b64Pdf, contentType:'application/pdf'};
+      // El nombre del adjunto NO puede tener espacios: la librería que manda el mail
+      // (denomailer) escribe el nombre del archivo sin comillas en la cabecera MIME —
+      // con espacios, el mail de varios clientes (Gmail en el celular, entre otros)
+      // no reconoce bien dónde termina el nombre y el adjunto queda roto / no abre.
+      // Mateo, 9/12/26: "no puedo abrirlo desde mi celular". Las fotos nunca tuvieron
+      // este problema porque ya se llaman "foto-1-frente.jpg", sin espacios.
+      pdfFlotaAdjunto = {filename:'Disponibilidad-de-flota-Rentaz.pdf', contentBase64:b64Pdf, contentType:'application/pdf'};
     }
   }catch(e){ /* sin el PDF no se corta el envío — se manda igual, sin ese adjunto */ }
   const asunto = 'Tu equipo está en camino — Rentaz S.A.';
