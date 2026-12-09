@@ -13649,22 +13649,15 @@ function generarPDFDisponibilidadFlota(){
 // se pueda hacer una revisión real de cada una. Los ítems van con su valor
 // "de fábrica" (it.def, el mismo que ya se usaba como sugerencia al cargar
 // una hoja nueva) parejo en todas. Firma "Alex Medina" — pedido de Mateo,
-// 9/12/26.
-async function generarPDFVencimientosFlota(){
-  // Mateo, 9/12/26: "revisalo porque yo no voy a mirar una por una" — antes de
-  // armar el PDF, se fija con el mismo chequeo que ya usa la ficha de cada
-  // equipo (datosQueFaltanEq) si a alguna máquina le falta un dato real
-  // (marca, modelo, N° de serie, N° interno) y lo avisa junto, por máquina,
-  // en vez de que Mateo tenga que entrar una por una a revisarlas.
+// 9/12/26. Cada dato de la máquina (marca, modelo, N° de serie, N° de
+// chasis, dominio, N° interno) sale de la MISMA ficha real que usa
+// descargarHojaMantenimiento() — ver DATOS_EQUIPO más abajo — así que si una
+// máquina ya tiene esos datos cargados en el sistema, salen bien acá
+// también. (Mateo probó un cartel de aviso para las que faltan y no lo
+// quiso — "no me voy a fijar una por una" era para que YO lo revise, no un
+// cartel en la app — así que se sacó.)
+function generarPDFVencimientosFlota(){
   const equipos = equiposOrdenados();
-  const incompletos = equipos.map(eq=>({eq, faltan:datosQueFaltanEq(eq)})).filter(x=>x.faltan.length);
-  if(incompletos.length){
-    const detalle = incompletos.map(x=>`· ${x.eq.nombre}: falta ${x.faltan.join(', ')}`).join('\n');
-    const seguir = await confirmSiNo(
-      `${incompletos.length} máquina${incompletos.length!==1?'s':''} ${incompletos.length!==1?'tienen':'tiene'} datos sin cargar:\n\n${detalle}\n\n¿Generar igual el PDF (esas van a salir con "-" en lo que falte) o cancelar para cargarlos antes?`,
-      {si:'Generar igual', no:'Cancelar'});
-    if(!seguir) return;
-  }
   const desde = prompt('Vigencia DESDE (día/mes/año) — por ejemplo 1/1/2027:', '1/1/2027');
   if(desde===null) return;
   const hasta = prompt('Vigencia HASTA (día/mes/año) — por ejemplo 31/3/2027:', '31/3/2027');
