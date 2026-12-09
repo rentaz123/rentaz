@@ -13648,14 +13648,27 @@ function generarPDFDisponibilidadFlota(){
 // fijo (ej. 1/1/27 al 31/3/27) que Adriana necesita lista desde antes de que
 // se pueda hacer una revisión real de cada una. Los ítems van con su valor
 // "de fábrica" (it.def, el mismo que ya se usaba como sugerencia al cargar
-// una hoja nueva) parejo en todas, sin inventar un responsable que no la
-// revisó de verdad — por eso la firma queda genérica.
-function generarPDFVencimientosFlota(){
+// una hoja nueva) parejo en todas. Firma "Alex Medina" — pedido de Mateo,
+// 9/12/26.
+async function generarPDFVencimientosFlota(){
+  // Mateo, 9/12/26: "revisalo porque yo no voy a mirar una por una" — antes de
+  // armar el PDF, se fija con el mismo chequeo que ya usa la ficha de cada
+  // equipo (datosQueFaltanEq) si a alguna máquina le falta un dato real
+  // (marca, modelo, N° de serie, N° interno) y lo avisa junto, por máquina,
+  // en vez de que Mateo tenga que entrar una por una a revisarlas.
+  const equipos = equiposOrdenados();
+  const incompletos = equipos.map(eq=>({eq, faltan:datosQueFaltanEq(eq)})).filter(x=>x.faltan.length);
+  if(incompletos.length){
+    const detalle = incompletos.map(x=>`· ${x.eq.nombre}: falta ${x.faltan.join(', ')}`).join('\n');
+    const seguir = await confirmSiNo(
+      `${incompletos.length} máquina${incompletos.length!==1?'s':''} ${incompletos.length!==1?'tienen':'tiene'} datos sin cargar:\n\n${detalle}\n\n¿Generar igual el PDF (esas van a salir con "-" en lo que falte) o cancelar para cargarlos antes?`,
+      {si:'Generar igual', no:'Cancelar'});
+    if(!seguir) return;
+  }
   const desde = prompt('Vigencia DESDE (día/mes/año) — por ejemplo 1/1/2027:', '1/1/2027');
   if(desde===null) return;
   const hasta = prompt('Vigencia HASTA (día/mes/año) — por ejemplo 31/3/2027:', '31/3/2027');
   if(hasta===null) return;
-  const equipos = equiposOrdenados();
   const esc = t => String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
   const hojas = equipos.map(eq=>{
     const nombreMaq = ([eq.marca, eq.modelo].filter(Boolean).join(' ') || eq.nombre)
@@ -13683,7 +13696,7 @@ function generarPDFVencimientosFlota(){
       </div>
       ${secciones}
       <div class="firma">
-        <div>Responsable de mantenimiento</div>
+        <div>Alex Medina<div class="cargo">Taller</div></div>
         <div>RENTAZ S.A.<div class="cargo">Rafaela, Santa Fe</div></div>
       </div>
     </div>`;
