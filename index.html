@@ -13540,13 +13540,18 @@ function renderEq(){
   const txt={disponible:'Disponible',alquilado:'Alquilado',taller:'Fuera de servicio'};
   document.getElementById('lista-eq').innerHTML=lista.map(({e,r})=>{
     const problemas=EQ_INCIDENCIAS.filter(i=>i.equipoId===e.id && i.estado==='abierta').length;
+    // Faltan datos (marca/modelo/N° de serie/N° interno) — Mateo, 9/12/26: que se vea
+    // en la lista, para que taller se encargue de completarlos sin que él tenga que
+    // entrar máquina por máquina. Va en texto aparte del nombre: el ⚠️ rojo ya es de
+    // "problemas" (incidencias), mezclar los dos ahí iba a confundir cuál es cuál.
+    const faltanDatos=datosQueFaltanEq(e).length;
     // Tocar la máquina abre su hoja completa. Antes abría el cuadro chico con cuatro
     // solapas y había que tocar otro botón para llegar a la historia, que es lo que se
     // viene a leer. El checklist y la ficha técnica siguen a un toque, desde la hoja.
     return `
     <div class="eq-item" onclick="verHistorialMaquina(${e.id})">
       <div class="eq-dot" style="background:${col[r.estado]}"></div>
-      <div class="eq-info"><h4>${e.nombre}${problemas?` <span style="color:var(--rojo)">⚠️ ${problemas}</span>`:''}</h4><p>${nroInternoEq(e)?`<b style="color:var(--txt2)">${nroInternoEq(e)}</b> · `:''}${grupoLabel(equipoMeta(e))}</p></div>
+      <div class="eq-info"><h4>${e.nombre}${problemas?` <span style="color:var(--rojo)">⚠️ ${problemas}</span>`:''}</h4><p>${nroInternoEq(e)?`<b style="color:var(--txt2)">${nroInternoEq(e)}</b> · `:''}${grupoLabel(equipoMeta(e))}${faltanDatos?` · <span style="color:#e5a83b;font-weight:700">faltan datos</span>`:''}</p></div>
       <span class="eq-badge ${bd[r.estado]}">${txt[r.estado]}</span>
     </div>`;
   }).join('');
@@ -14249,11 +14254,16 @@ const DATOS_EQUIPO = [
    de serie" aunque faltara uno solo, y mandaba a revisar cuatro campos que ya estaban
    cargados. El año, el chasis y el dominio no entran: muchas máquinas no tienen. */
 const DATOS_EQUIPO_OPCIONALES = ['anio','nChasis','dominio'];
+// Un solo "-" cargado a mano en el campo cuenta como "ya se revisó y esta máquina no
+// tiene ese dato" — no como "todavía falta cargarlo": alcanza con que el campo no esté
+// vacío. Sin esto, una máquina vieja sin N° de serie real iba a quedar marcada "falta
+// cargar" para siempre. (Mateo, 9/12/26.)
+function datoEqCargado(valor){ return !!String(valor||'').trim(); }
 function datosQueFaltanEq(eq){
   if(!eq) return [];
   return DATOS_EQUIPO
     .filter(c => !DATOS_EQUIPO_OPCIONALES.includes(c.key))
-    .filter(c => !String(eq[c.key]||'').trim())
+    .filter(c => !datoEqCargado(eq[c.key]))
     .map(c => c.label.replace(/\s*\(.*\)\s*$/,''));
 }
 
@@ -14284,7 +14294,7 @@ function renderEqFichaDatos(){
         <button onclick="renombrarEquipo(${eq.id})" class="btn-lim" style="width:auto;margin:0;padding:5px 11px;font-size:.74rem;flex-shrink:0">Cambiar</button>
       </div>`;
   }
-  h+=`<div style="font-size:.74rem;color:var(--txt3);margin-bottom:.9rem;line-height:1.45">Estos datos salen impresos en la hoja de mantenimiento. Se cargan una vez y quedan.</div>`;
+  h+=`<div style="font-size:.74rem;color:var(--txt3);margin-bottom:.9rem;line-height:1.45">Estos datos salen impresos en la hoja de mantenimiento. Se cargan una vez y quedan. Si esta máquina no tiene alguno de estos datos, escribí un guion (-) — así deja de figurar como "faltan datos".</div>`;
   h+=DATOS_EQUIPO.map(c=>
     `<div style="margin-bottom:.6rem"><label class="flabel">${c.label}</label><input type="text" class="mayus" id="eqd-${c.key}" value="${String(eq[c.key]||'').replace(/"/g,'&quot;')}" placeholder="${c.ph}">${
       c.key==='nInterno' ? `<div style="font-size:.71rem;color:var(--txt3);margin-top:3px;line-height:1.4">El número con el que la conocen en el galpón. No tiene nada que ver con el "#${''}1 / #2" del nombre, que lo puso la app para distinguir las iguales.</div>` : ''
