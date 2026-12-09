@@ -13638,83 +13638,84 @@ function generarPDFDisponibilidadFlota(){
   setTimeout(()=>{ w.print(); URL.revokeObjectURL(url); }, 700);
 }
 
-// ── LISTADO DE FLOTA PARA ADRIANA (vencimientos) ────────────────────────────
-// Mateo, 9/12/26: un PDF aparte (no toca los checklist de salida/entrada de
-// cada alquiler, esos quedan igual) con el detalle técnico de CADA máquina
-// física — no agrupado por modelo, porque cada unidad tiene su propio N° de
-// serie y dominio — para que Adriana lo cargue en sus sistemas. Tiene un
-// período de vigencia (ej. 1/1/27 al 31/3/27) que se renueva cada 3 meses:
-// por eso pide las fechas cada vez en vez de calcularlas solas, para no
-// adivinar mal a qué trimestre corresponde cuando se genere la próxima vez.
+// ── HOJAS DE MANTENIMIENTO PARA ADRIANA (período administrativo) ───────────
+// Mateo, 9/12/26: "no es lo que necesito, quiero una hoja de cada equipo,
+// como la hoja de mantenimiento real, pero con la fecha que te pedí" — NO
+// toca para nada las hojas reales de cada máquina (EQ_MANTENIMIENTO, con
+// fecha y controles reales — esas siguen intactas, nada acá las lee ni las
+// escribe). Es una carpeta aparte, un PDF con una hoja por máquina, mismo
+// formato que descargarHojaMantenimiento(), para un período administrativo
+// fijo (ej. 1/1/27 al 31/3/27) que Adriana necesita lista desde antes de que
+// se pueda hacer una revisión real de cada una. Los ítems van con su valor
+// "de fábrica" (it.def, el mismo que ya se usaba como sugerencia al cargar
+// una hoja nueva) parejo en todas, sin inventar un responsable que no la
+// revisó de verdad — por eso la firma queda genérica.
 function generarPDFVencimientosFlota(){
   const desde = prompt('Vigencia DESDE (día/mes/año) — por ejemplo 1/1/2027:', '1/1/2027');
   if(desde===null) return;
   const hasta = prompt('Vigencia HASTA (día/mes/año) — por ejemplo 31/3/2027:', '31/3/2027');
   if(hasta===null) return;
-  const filas = equiposOrdenados().map(e=>({
-    nombre: e.nombre,
-    nInterno: e.nInterno||'—',
-    marca: e.marca||'—',
-    modelo: e.modelo||'—',
-    anio: e.anio||'—',
-    nSerie: e.nSerie||'—',
-    dominio: e.dominio||'—',
-  }));
-  const MESES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
-  const ahora=new Date();
-  const fechaLarga=`Rafaela, ${ahora.getDate()} de ${MESES[ahora.getMonth()]} de ${ahora.getFullYear()}`;
-  const logo=LOGO_B64;
-  const filasHtml = filas.map(f=>`<tr>
-    <td style="padding:8px 6px;font-size:11.5px">${f.nombre}</td>
-    <td style="padding:8px 6px;font-size:11.5px;color:#555">${f.nInterno}</td>
-    <td style="padding:8px 6px;font-size:11.5px;color:#555">${f.marca}</td>
-    <td style="padding:8px 6px;font-size:11.5px;color:#555">${f.modelo}</td>
-    <td style="padding:8px 6px;font-size:11.5px;color:#555">${f.anio}</td>
-    <td style="padding:8px 6px;font-size:11.5px;color:#555">${f.nSerie}</td>
-    <td style="padding:8px 6px;font-size:11.5px;color:#555">${f.dominio}</td>
-  </tr>`).join('');
-  const pdfHtml=`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Listado de flota - Rentaz</title>
+  const equipos = equiposOrdenados();
+  const esc = t => String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const hojas = equipos.map(eq=>{
+    const nombreMaq = ([eq.marca, eq.modelo].filter(Boolean).join(' ') || eq.nombre)
+      + (eq.nInterno ? ` — N° ${eq.nInterno}` : '');
+    const horasEq = horasDeEquipo(eq.id);
+    let secciones='';
+    seccionesMantenimiento(eq).forEach((sec,i)=>{
+      secciones += `<div class="sec">${i+1}. ${esc(sec.titulo)}</div>`;
+      secciones += sec.items.map(it=>
+        `<div class="li"><span class="cb">[&nbsp;]</span><span class="lb">${esc(it.label)}:</span><span class="pt"></span><span class="vl">${esc(it.def)}</span></div>`
+      ).join('');
+    });
+    return `<div class="hoja">
+      <div class="logo"><img src="${LOGO_B64}"></div>
+      <hr class="top">
+      <h1>Check List de Mantenimiento</h1>
+      <div class="cab">
+        <div>Vigente desde: <span>${esc(desde)}</span></div>
+        <div>Fecha de vencimiento: <span>${esc(hasta)}</span></div>
+        <div>Nombre/Código de la Máquina: <span>${esc(nombreMaq)}</span></div>
+        <div>Horas de uso de la Máquina: <span>${horasEq!==null?esc(horasEq):'-'} hs</span></div>
+        <div>Nº de serie: <span>${esc(eq.nSerie||'-')}</span></div>
+        <div>Nº de Chasis: <span>${esc(eq.nChasis||'-')}</span></div>
+        ${eq.dominio?`<div>Dominio: <span>${esc(eq.dominio)}</span></div>`:''}
+      </div>
+      ${secciones}
+      <div class="firma">
+        <div>Responsable de mantenimiento</div>
+        <div>RENTAZ S.A.<div class="cargo">Rafaela, Santa Fe</div></div>
+      </div>
+    </div>`;
+  }).join('');
+  const html=`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Hojas de mantenimiento - Rentaz</title>
   <style>
-    @page { margin: 8mm 10mm; }
+    @page { margin: 0; }
     *{box-sizing:border-box;margin:0;padding:0;}
-    body{font-family:Arial,sans-serif;color:#111;font-size:13px;background:#fff;}
+    body{font-family:Arial,Helvetica,sans-serif;color:#111;font-size:11px;background:#fff;}
+    .hoja{padding:14mm 16mm;page-break-after:always;}
+    .sec, .li, .firma{page-break-inside:avoid;}
     @media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact;}}
-    .hdr{width:100%;position:relative;overflow:hidden;background:#3da820;height:96px;}
-    .hdr-logo{position:absolute;left:0;top:0;bottom:0;width:290px;background:#000;display:flex;align-items:center;padding:14px 24px;
-      clip-path:polygon(0 0, 260px 0, 230px 100%, 0 100%);}
-    .hdr-logo img{width:170px;display:block;}
-    .hdr-right{position:absolute;right:0;top:0;bottom:0;left:220px;display:flex;align-items:center;justify-content:flex-end;padding:14px 32px;}
-    .hdr-titulo{font-size:26px;font-weight:700;color:#fff;letter-spacing:1px;line-height:1.2;text-align:right}
-    .body{padding:26px 36px 20px;}
-    .fecha{text-align:right;font-size:13px;color:#222;margin-bottom:10px;}
-    .vigencia{background:#eef6ea;border:1px dashed #3da820;border-radius:8px;padding:10px 14px;font-size:13px;color:#2e8018;font-weight:700;margin-bottom:16px;text-align:center}
-    table{width:100%;border-collapse:collapse;margin-bottom:10px;}
-    thead tr{border-bottom:2px solid #3da820;}
-    thead th{padding:7px 6px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#333;text-align:left;}
-    tbody tr{border-top:1px solid #eee;}
-    .footer{display:flex;justify-content:space-between;align-items:flex-end;border-top:1px solid #ddd;padding:12px 36px 12px;background:#fff;margin-top:24px;}
-    .footer-datos{font-size:10px;color:#333;line-height:2;font-weight:700;}
-    .footer-datos span{font-weight:400;color:#666;}
-  </style></head><body>
-  <div class="hdr">
-    <div class="hdr-logo"><img src="${logo}" alt="Rentaz"></div>
-    <div class="hdr-right"><div class="hdr-titulo">LISTADO<br>DE FLOTA</div></div>
-  </div>
-  <div class="body">
-    <div class="fecha">${fechaLarga}</div>
-    <div class="vigencia">Vigencia: ${desde} al ${hasta}</div>
-    <table>
-      <thead><tr><th>Equipo</th><th>N° interno</th><th>Marca</th><th>Modelo</th><th>Año</th><th>N° de serie</th><th>Dominio</th></tr></thead>
-      <tbody>${filasHtml}</tbody>
-    </table>
-  </div>
-  <div class="footer">
-    <div class="footer-datos">Rentaz S.A<span>Conscripto Zurbriggen 785, Rafaela, Santa Fe</span><span>Tel: 3492-693524</span><span>www.rentazmaquinarias.com</span></div>
-  </div>
-  </body></html>`;
-  const blob = new Blob([pdfHtml], {type:'text/html'});
+    .logo{text-align:left;margin-bottom:6px;}
+    .logo img{height:54px;}
+    hr.top{border:none;border-top:2px solid #3da820;margin:4px 0 14px;}
+    h1{font-size:13px;color:#2e7d32;margin-bottom:8px;}
+    .cab div{font-size:10.5px;font-weight:700;line-height:1.75;}
+    .cab span{font-weight:400;}
+    .sec{font-size:11.5px;font-weight:700;color:#2e7d32;margin:13px 0 4px;}
+    .li{display:flex;align-items:baseline;font-size:10px;line-height:1.85;}
+    .cb{flex:0 0 auto;margin-right:4px;}
+    .lb{flex:0 0 auto;}
+    .pt{flex:1 1 auto;border-bottom:1px solid #222;margin:0 4px;transform:translateY(-2px);}
+    .vl{flex:0 0 auto;font-weight:700;}
+    .firma{margin-top:26px;display:flex;gap:50px;}
+    .firma > div{flex:1;border-top:1px solid #222;padding-top:4px;font-size:10px;text-align:center;color:#222;font-weight:700;}
+    .firma .cargo{font-size:9px;color:#666;font-weight:400;margin-top:1px;}
+  </style></head><body>${hojas}</body></html>`;
+  const blob = new Blob([html], {type:'text/html'});
   const url = URL.createObjectURL(blob);
-  const w=window.open(url, '_blank', 'width=820,height=1050');
+  const w = window.open(url, '_blank', 'width=820,height=1050');
+  if(!w){ alert('El navegador bloqueó la ventana. Permitile abrir ventanas emergentes a esta página y probá de nuevo.'); URL.revokeObjectURL(url); return; }
   setTimeout(()=>{ w.print(); URL.revokeObjectURL(url); }, 700);
 }
 
