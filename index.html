@@ -954,19 +954,10 @@ if ('serviceWorker' in navigator) {
         <div class="dash-collapse-body" id="dash-alq-hoy-container" style="display:none"></div>
       </div>
 
-      <!-- Confirmar retiro con el cliente / Para retirar (taller): antes vivían más abajo,
-           adentro de "Para mover" — Mateo, 10/12/26: "prefiero que quede más a la vista...
-           para retirar taller en el lugar de terminan hoy". Se suben acá arriba, antes de
-           "Terminan hoy", para no tener que abrir "Para mover" para verlas. -->
-      <div class="dash-collapse" id="dc-confirmar-retiro" style="border-color:#e5a83b">
-        <button class="dash-collapse-header" id="dch-confirmar-retiro" onclick="toggleDashCollapse('confirmarRetiro')" style="color:#b3791f">
-          <span class="dc-title">Confirmar retiro con el cliente</span>
-          <span class="dc-badge" id="dc-badge-confirmar-retiro" style="background:#e5a83b;color:#fff"></span>
-          <span class="dc-arrow">▾</span>
-        </button>
-        <div class="dash-collapse-body" id="dash-confirmar-retiro-container" style="display:none"></div>
-      </div>
-
+      <!-- Para retirar (taller): antes vivía más abajo, adentro de "Para mover" — Mateo,
+           10/12/26: "prefiero que quede más a la vista... para retirar taller en el lugar
+           de terminan hoy". Se sube acá arriba, antes de "Terminan hoy", para no tener que
+           abrir "Para mover" para verla. -->
       <div class="dash-collapse" id="dc-para-retirar" style="border-color:var(--rojo)">
         <button class="dash-collapse-header" id="dch-para-retirar" onclick="toggleDashCollapse('paraRetirar')" style="color:var(--rojo)">
           <span class="dc-title">Para retirar (taller)</span>
@@ -985,6 +976,17 @@ if ('serviceWorker' in navigator) {
           <span class="dc-arrow">▾</span>
         </button>
         <div class="dash-collapse-body" id="dash-vuelven-hoy-container" style="display:none"></div>
+      </div>
+
+      <!-- Confirmar retiro con el cliente: Mateo, 10/12/26, lo pidió debajo de "Terminan hoy"
+           (al principio había quedado arriba, junto con "Para retirar (taller)"). -->
+      <div class="dash-collapse" id="dc-confirmar-retiro" style="border-color:#e5a83b">
+        <button class="dash-collapse-header" id="dch-confirmar-retiro" onclick="toggleDashCollapse('confirmarRetiro')" style="color:#b3791f">
+          <span class="dc-title">Confirmar retiro con el cliente</span>
+          <span class="dc-badge" id="dc-badge-confirmar-retiro" style="background:#e5a83b;color:#fff"></span>
+          <span class="dc-arrow">▾</span>
+        </button>
+        <div class="dash-collapse-body" id="dash-confirmar-retiro-container" style="display:none"></div>
       </div>
 
       <div class="dash-collapse" id="dc-alq-semana">
