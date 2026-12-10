@@ -11765,6 +11765,18 @@ function agendaAgregarTarea(fecha, texto, prioridad, paraUsuario, telefono, luga
   AGENDA_TAREAS.unshift({id:Date.now(), usuario:paraUsuario||quien, creadoPor:quien, fecha, texto, prioridad:prioridad||'media', telefono:(telefono||'').trim(), lugar:(lugar||'').trim(), hecha:false, creadoEn:Date.now()});
   guardarAgenda();
 }
+// Cuántos días tarde se marcó hecha una tarea (0 si se hizo el mismo día para el que
+// estaba, o si todavía no está hecha). Mateo, 10/12/26: "no quiero que marquen el día 4
+// si respondieron el día 9... quiero que quede en evidencia que respondió atrasado" — se
+// usa tanto en la celda del calendario (renderAgenda) como en el detalle del día
+// (agendaRenderDiaModal), para que el atraso se vea en los dos lugares.
+function tareaDiasTarde(t){
+  if(!t || !t.hecha || !t.hechaEn || !t.fecha) return 0;
+  const fechaHecha = new Date(t.hechaEn).toISOString().slice(0,10);
+  if(fechaHecha===t.fecha) return 0;
+  const dif = Math.round((new Date(fechaHecha+'T00:00:00') - new Date(t.fecha+'T00:00:00'))/86400000);
+  return dif>0 ? dif : 0;
+}
 // Al marcar hecha, queda quién y a qué hora (nombreUsuarioActual() ya devuelve
 // Alejandro/Alex cuando es taller — ver TALLER_RESPONSABLE), y se puede dejar
 // una observación de lo que se hizo — pedido 4/12/26: "quiero un detalle de a
@@ -12022,7 +12034,13 @@ function renderAgendaTaller(){
   const pendientes = todas.filter(t=>!t.hecha && t.fecha<=hoy)
     .sort((a,b)=> (AGENDA_PRIORIDADES[b.prioridad]?.orden||0)-(AGENDA_PRIORIDADES[a.prioridad]?.orden||0) || a.fecha.localeCompare(b.fecha));
   const atrasadas = pendientes.filter(t=>t.fecha<hoy);
-  const hechasHoy = todas.filter(t=>t.hecha && t.fecha===hoy);
+  // Antes esto exigía t.fecha===hoy (la tarea tenía que estar pedida PARA hoy), así que
+  // una atrasada de días anteriores (p.ej. del día 4) que taller recién tilda hoy (el 9)
+  // desaparecía de la lista sin pasar por acá — taller no veía ninguna confirmación de
+  // que la había hecho. Mateo, 10/12/26: "que a ellos cuando marquen que lo hicieron que
+  // les figure que hicieron la tarea el día 9" — ahora entra acá cualquier tarea tildada
+  // hoy, sea cual sea el día para el que estaba pedida.
+  const hechasHoy = todas.filter(t=>t.hecha && t.hechaEn && new Date(t.hechaEn).toISOString().slice(0,10)===hoy);
 
   const NOMBRE_CORTO = {mateo:'Mateo', fabiana:'Fabiana'};
   const filaTarea = (t)=>{
@@ -12095,8 +12113,23 @@ function agendaRenderDiaModal(){
     // Quién y a qué hora la marcó hecha, y la observación si dejó una — mismo
     // detalle que en la lista de taller (ver renderAgendaTaller), acá es donde
     // Mateo/Fabiana lo ven cuando miran la agenda de taller.
+    //
+    // Mateo, 10/12/26: primero pidió marcar el atraso bien fuerte (días tarde en rojo),
+    // y después aclaró "tanto así no... con que me lo marques el día que se hizo ya es
+    // suficiente... que quede en evidencia pero no tan agresivo". Por eso esto solo
+    // agrega la FECHA real cuando se hizo en un día distinto del que estaba (t.fecha) —
+    // sin contador de días ni color de alerta, una tarea del 4 tildada el 9 queda
+    // "Hecho por Alex el 09/12 a las 14:30" nomás, igual de visible, nada agresivo.
     const detalleHecha = t.hecha
-      ? `<div style="font-size:.7rem;color:var(--txt3);margin-top:2px">${t.hechaPor?'Hecho por '+t.hechaPor:'Hecho'}${t.hechaEn?' a las '+new Date(t.hechaEn).toTimeString().slice(0,5):''}</div>`
+      ? (()=>{
+          if(!t.hechaEn) return `<div style="font-size:.7rem;color:var(--txt3);margin-top:2px">${t.hechaPor?'Hecho por '+t.hechaPor:'Hecho'}</div>`;
+          const dHecha = new Date(t.hechaEn);
+          const fechaHecha = dHecha.toISOString().slice(0,10);
+          const horaHecha = dHecha.toTimeString().slice(0,5);
+          const fD = s => { const [yy,mm,dd]=s.split('-'); return `${dd}/${mm}`; };
+          const cuando = fechaHecha!==t.fecha ? `el ${fD(fechaHecha)} a las ${horaHecha}` : `a las ${horaHecha}`;
+          return `<div style="font-size:.7rem;color:var(--txt3);margin-top:2px">${t.hechaPor?'Hecho por '+t.hechaPor:'Hecho'} ${cuando}</div>`;
+        })()
       : '';
     const obsHtml = (t.hecha && t.observacion) ? `<div style="font-size:.74rem;color:var(--txt2);margin-top:2px;font-style:italic">"${String(t.observacion).replace(/</g,'&lt;')}"</div>` : '';
     return `<div style="display:flex;align-items:center;gap:8px;padding:8px 9px;border-radius:8px;background:${t.hecha?'var(--bg3)':pr.bg};margin-bottom:6px">
