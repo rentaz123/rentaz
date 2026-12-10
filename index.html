@@ -954,6 +954,28 @@ if ('serviceWorker' in navigator) {
         <div class="dash-collapse-body" id="dash-alq-hoy-container" style="display:none"></div>
       </div>
 
+      <!-- Confirmar retiro con el cliente / Para retirar (taller): antes vivían más abajo,
+           adentro de "Para mover" — Mateo, 10/12/26: "prefiero que quede más a la vista...
+           para retirar taller en el lugar de terminan hoy". Se suben acá arriba, antes de
+           "Terminan hoy", para no tener que abrir "Para mover" para verlas. -->
+      <div class="dash-collapse" id="dc-confirmar-retiro" style="border-color:#e5a83b">
+        <button class="dash-collapse-header" id="dch-confirmar-retiro" onclick="toggleDashCollapse('confirmarRetiro')" style="color:#b3791f">
+          <span class="dc-title">Confirmar retiro con el cliente</span>
+          <span class="dc-badge" id="dc-badge-confirmar-retiro" style="background:#e5a83b;color:#fff"></span>
+          <span class="dc-arrow">▾</span>
+        </button>
+        <div class="dash-collapse-body" id="dash-confirmar-retiro-container" style="display:none"></div>
+      </div>
+
+      <div class="dash-collapse" id="dc-para-retirar" style="border-color:var(--rojo)">
+        <button class="dash-collapse-header" id="dch-para-retirar" onclick="toggleDashCollapse('paraRetirar')" style="color:var(--rojo)">
+          <span class="dc-title">Para retirar (taller)</span>
+          <span class="dc-badge" id="dc-badge-para-retirar" style="background:var(--rojo);color:#fff"></span>
+          <span class="dc-arrow">▾</span>
+        </button>
+        <div class="dash-collapse-body" id="dash-para-retirar-container" style="display:none"></div>
+      </div>
+
       <!-- Equipos que terminan/vuelven hoy (retorno programado para hoy), ordenados por hora
            de vencimiento del contrato — visible para TODOS los roles. -->
       <div class="dash-collapse" id="dc-vuelven-hoy" >
@@ -1008,30 +1030,6 @@ if ('serviceWorker' in navigator) {
           <span class="dc-arrow">▾</span>
         </button>
         <div class="dash-collapse-body" id="dash-para-entregar-container" style="display:none"></div>
-      </div>
-
-      <!-- Para retirar (equipos con retiro confirmado pero todavía no retirados físicamente) -->
-      <!-- Confirmar retiro con el cliente (Mateo, 7/12/26): "estaría bueno hacer un paso
-           previo de confirmación" — antes de que taller vea el equipo en "Para retirar" y
-           salga a buscarlo, alguien de oficina llama al cliente para confirmar que de
-           verdad terminó de usarlo. Ver autoMarcarPendientesDeRetiro / confirmarRetiroConCliente.
-           No la ve taller (no es su decisión) ni facturación (mismo criterio que Solicitudes). -->
-      <div class="dash-collapse" id="dc-confirmar-retiro" style="border-color:#e5a83b">
-        <button class="dash-collapse-header" id="dch-confirmar-retiro" onclick="toggleDashCollapse('confirmarRetiro')" style="color:#b3791f">
-          <span class="dc-title">Confirmar retiro con el cliente</span>
-          <span class="dc-badge" id="dc-badge-confirmar-retiro" style="background:#e5a83b;color:#fff"></span>
-          <span class="dc-arrow">▾</span>
-        </button>
-        <div class="dash-collapse-body" id="dash-confirmar-retiro-container" style="display:none"></div>
-      </div>
-
-      <div class="dash-collapse" id="dc-para-retirar" style="border-color:var(--rojo)">
-        <button class="dash-collapse-header" id="dch-para-retirar" onclick="toggleDashCollapse('paraRetirar')" style="color:var(--rojo)">
-          <span class="dc-title">Para retirar (taller)</span>
-          <span class="dc-badge" id="dc-badge-para-retirar" style="background:var(--rojo);color:#fff"></span>
-          <span class="dc-arrow">▾</span>
-        </button>
-        <div class="dash-collapse-body" id="dash-para-retirar-container" style="display:none"></div>
       </div>
 
       <!-- Contratos listos para enviar (equipo ya salió con checklist completo, falta mandarle
@@ -3239,8 +3237,8 @@ Presupuesto v&aacute;lido por 15 d&iacute;as, sujeto a disponibilidad de equipos
     <div style="background:var(--bg2);border:1px solid var(--border2);border-radius:14px;padding:1.4rem;width:400px;max-width:90vw;">
       <div id="confirm-sino-msg" style="font-size:.9rem;color:var(--txt);white-space:pre-wrap;margin-bottom:1.3rem;line-height:1.55"></div>
       <div style="display:flex;gap:8px">
-        <button id="confirm-sino-no" style="flex:1;background:none;border:1px solid var(--border2);color:var(--txt);border-radius:8px;padding:.7rem;font-size:.85rem;font-weight:700;cursor:pointer;">No</button>
-        <button id="confirm-sino-si" class="btn-nuevo" style="flex:1;padding:.7rem;font-size:.85rem;justify-content:center">Sí</button>
+        <button id="confirm-sino-no" style="flex:1;min-width:0;white-space:normal;word-break:break-word;background:none;border:1px solid var(--border2);color:var(--txt);border-radius:8px;padding:.7rem;font-size:.85rem;font-weight:700;cursor:pointer;">No</button>
+        <button id="confirm-sino-si" class="btn-nuevo" style="flex:1;min-width:0;white-space:normal;word-break:break-word;padding:.7rem;font-size:.85rem;justify-content:center">Sí</button>
       </div>
     </div>
   </div>
@@ -3481,13 +3479,21 @@ function sbTomarFoto(){
 }
 
 // ── AVISO DE ACTUALIZACIÓN (100% automático, sin versión manual) ──
-// Al cargar la app, guarda la "huella digital" (hash) del archivo tal
-// como está publicado en GitHub en ese momento. Cada 5 min (y al volver
-// a la pestaña) vuelve a pedir el archivo y compara el hash. Si cambió,
-// muestra un cartel para actualizar. No depende de que nadie edite
-// ningún número de versión: cualquier cambio en el código, por chico
-// que sea, dispara el aviso solo.
-let hashActualApp = null;
+// Al cargar la app, guarda la "huella digital" (hash) del CONTENIDO del archivo tal
+// como está publicado en GitHub en ese momento. Cada 1 min (y al volver a la pestaña)
+// se fija primero, barato, si cambió el ETag/Last-Modified; si cambió, recién ahí se
+// confirma bajando el archivo entero y comparando el hash real antes de avisar. No
+// depende de que nadie edite ningún número de versión: cualquier cambio en el código,
+// por chico que sea, dispara el aviso solo.
+//
+// Mateo, 10/12/26: "me estabas mandando una actualización sin que yo suba nada" — GitHub
+// Pages a veces renueva el ETag/Last-Modified de TODOS los archivos del repo cuando se
+// republica el sitio por CUALQUIER otro cambio (no necesariamente a index.html), aunque
+// el contenido de index.html no haya cambiado un bit. Antes se confiaba ciegamente en esa
+// marca y avisaba una actualización falsa. Ahora esa marca solo decide cuándo vale la
+// pena mirar — el aviso de verdad sale únicamente si el CONTENIDO (hash real) cambió.
+let hashActualApp = null;   // contenido real de referencia — se fija UNA vez, al cargar
+let marcaActualApp = null;  // ETag/Last-Modified de esa misma referencia (chequeo barato)
 let updateBannerShown = false;
 async function hashTexto(txt){
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(txt));
@@ -3495,47 +3501,62 @@ async function hashTexto(txt){
 }
 async function chequearActualizacionApp(){
   try{
-    const h = await huellaVersionPublicada();
-    if(!h) return;
     if(hashActualApp===null){
-      hashActualApp = h; // primera lectura: queda como referencia
+      // Primera lectura: se baja el archivo entero una sola vez para tener un hash de
+      // contenido real como referencia (no alcanza con la marca: recién se puede confiar
+      // en ella una vez que se sabe a qué contenido corresponde).
+      const real = await contenidoRealPublicado();
+      if(real){ hashActualApp = real.hash; marcaActualApp = real.marca; }
       return;
     }
-    if(h !== hashActualApp && !updateBannerShown){
-      mostrarBannerActualizacionApp();
+    const marca = await marcaPublicada();
+    if(!marca || marca === marcaActualApp) return; // nada cambió — no vale la pena mirar más
+    const real = await contenidoRealPublicado();
+    if(!real) return;
+    if(real.hash !== hashActualApp){
+      if(!updateBannerShown) mostrarBannerActualizacionApp();
+    } else {
+      // La marca cambió pero el contenido es el mismo (falsa alarma de GitHub Pages).
+      // Nos quedamos con la marca nueva para no volver a pagar este chequeo por el
+      // mismo cambio de marca en el próximo minuto.
+      marcaActualApp = marca;
     }
   }catch(e){ /* sin conexión: no hacemos nada */ }
 }
 
-// ── LA HUELLA DE LA VERSIÓN PUBLICADA ─────────────────────────────────────
-// Antes se bajaba el index ENTERO cada vez y se le hacía un SHA-256. Hoy el archivo
-// pesa 1,8 MB: hacer eso seguido es inviable con datos del celular, y por eso la
-// consulta era cada 5 minutos. Como además la primera lectura solo sirve de
-// referencia, el aviso podía tardar hasta 10 minutos en aparecer.
-//
-// GitHub Pages manda un ETag que cambia cuando cambia el archivo. Pidiéndolo por HEAD
-// son unos cientos de bytes en vez de 1,8 MB, así que se puede preguntar cada minuto.
-// Si algún día el servidor no mandara ETag ni Last-Modified, se vuelve solo al método
-// viejo de bajar y hashear — más caro, pero nunca deja de funcionar.
+// ── LA MARCA BARATA, Y EL CONTENIDO REAL CUANDO HACE FALTA CONFIRMAR ──────
+// GitHub Pages manda un ETag que cambia cuando cambia el archivo (entre otros casos).
+// Pidiéndolo por HEAD son unos cientos de bytes en vez de 1,8 MB, así que se puede
+// preguntar cada minuto sin gastar de más. Cuando esa marca cambia, se confirma bajando
+// el archivo entero y hasheándolo — eso sí pesa, pero pasa poco seguido (solo cuando algo
+// en el repo realmente se movió), no cada minuto.
 //
 // El "?_=" no es decorativo: sin él, el CDN de GitHub puede devolver una copia vieja
 // que ya tiene guardada, y la app no se enteraría del cambio.
-async function huellaVersionPublicada(){
+async function marcaPublicada(){
   const url = './index.html?_=' + Date.now();
-  try{
-    const res = await fetch(url, {method:'HEAD', cache:'no-store'});
-    const marca = res.headers.get('ETag') || res.headers.get('Last-Modified');
-    if(marca) return marca;
-  }catch(e){ /* sin HEAD disponible: se prueba abajo */ }
-  const res2 = await fetch(url, {cache:'no-store'});
-  return await hashTexto(await res2.text());
+  const res = await fetch(url, {method:'HEAD', cache:'no-store'});
+  return res.headers.get('ETag') || res.headers.get('Last-Modified') || null;
+}
+async function contenidoRealPublicado(){
+  const url = './index.html?_=' + Date.now();
+  const res = await fetch(url, {cache:'no-store'});
+  const marca = res.headers.get('ETag') || res.headers.get('Last-Modified') || null;
+  const hash = await hashTexto(await res.text());
+  return {marca, hash};
 }
 function mostrarBannerActualizacionApp(){
   updateBannerShown = true;
   const b = document.createElement('div');
   b.id = 'update-banner';
   b.style.cssText = 'position:fixed;bottom:0;left:0;right:0;background:#111;color:#fff;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;z-index:99999;font-size:15px;box-shadow:0 -2px 10px rgba(0,0,0,.35);gap:12px';
-  b.innerHTML = '<span>Hay una actualización disponible</span><button onclick="aplicarActualizacionApp()" style="background:#3b82f6;color:#fff;border:none;padding:8px 16px;border-radius:8px;font-weight:700;cursor:pointer;flex-shrink:0">Actualizar ahora</button>';
+  // Mateo, 10/12/26: "me molesta eso" — con el cartel fijo y sin forma de sacarlo, si
+  // estaba en el medio de algo (ej. cargando un presupuesto) quedaba trabado ahí abajo
+  // hasta que actualizara. "Ahora no" lo cierra sin recargar ni perder lo que estaba
+  // haciendo; no vuelve a aparecer en esta misma carga de la página (no hace falta
+  // recordarlo entre sesiones: al volver a entrar, si la versión sigue sin estar
+  // actualizada, el chequeo lo avisa de nuevo solo).
+  b.innerHTML = '<span>Hay una actualización disponible</span><div style="display:flex;gap:8px;flex-shrink:0"><button onclick="document.getElementById(\'update-banner\').remove()" style="background:none;color:#fff;border:1px solid #555;padding:8px 14px;border-radius:8px;font-weight:700;cursor:pointer">Ahora no</button><button onclick="aplicarActualizacionApp()" style="background:#3b82f6;color:#fff;border:none;padding:8px 16px;border-radius:8px;font-weight:700;cursor:pointer">Actualizar ahora</button></div>';
   document.body.appendChild(b);
 }
 async function aplicarActualizacionApp(){
@@ -3560,7 +3581,7 @@ async function aplicarActualizacionApp(){
   // distinta el navegador no tiene ninguna copia guardada y está obligado a ir al servidor.
   location.replace(location.pathname + "?v=" + Date.now());
 }
-// Cada minuto: con el ETag la consulta pesa unos cientos de bytes (ver huellaVersionPublicada).
+// Cada minuto: con el ETag la consulta pesa unos cientos de bytes (ver marcaPublicada).
 // Y la primera lectura se hace YA, al abrir la app, para no perder el primer minuto
 // fijando la referencia — antes esa espera sola era de 5 minutos.
 chequearActualizacionApp();
@@ -8407,9 +8428,12 @@ function renderDashboard(){
   // Mateo, 7/12/26: "no hay dudas si me dice que lo mandó pero en realidad se olvidó" —
   // por eso esta lista no tiene botón para sacarse de encima manualmente: solo desaparece
   // cuando el mail automático se mandó de verdad.
+  // Solo desde FALTA_MAIL_DESDE_FECHA (ver más abajo, junto a REPORTES_DESDE_MES): el
+  // historial de antes no cuenta — Mateo, 10/12/26: "esa info vieja no me sirve para nada".
   const faltaMailFotos = ROL_ACTUAL==='taller' ? [] : ALQUILERES.filter(a=>{
     if(a.entregaPendiente) return false;
     if(!checklistSalidaListo(a.id)) return false;
+    if(FALTA_MAIL_DESDE_FECHA && (a.entregaFisicaFecha||a.inicio||'') < FALTA_MAIL_DESDE_FECHA) return false;
     return !MAILS_ENVIADOS.some(m=>m.alquilerId===a.id);
   }).sort((a,b)=>(b.entregaFisicaFecha||'').localeCompare(a.entregaFisicaFecha||''));
   document.getElementById('dc-mail-fotos-falta').style.display = faltaMailFotos.length ? 'block' : 'none';
@@ -23966,6 +23990,15 @@ function setRepTab(t){
 // PARA VOLVER ATRÁS: poner REPORTES_DESDE_MES = '' y todo el historial vuelve a
 // sumar, tal cual estaba. No se borró ningún dato.
 const REPORTES_DESDE_MES = '2026-10';   // formato AAAA-MM
+
+// Mismo criterio que REPORTES_DESDE_MES, pero para "Falta mandar fotos y mail" del
+// Inicio. Mateo, 10/12/26: "esa info vieja no me sirve para nada, ponela a cero y a
+// partir de ahora si alex se olvida de alguna, me lo mostrás" — antes de esta fecha hay
+// 69 alquileres acumulados de cuando MAILS_ENVIADOS ni se registraba, y mostrarlos todos
+// como pendientes no sirve (nadie va a ir a mandar 69 mails atrasados). Arranca de cero
+// ahora: solo cuenta lo que sale del depósito desde esta fecha en adelante.
+// PARA VOLVER ATRÁS: poner FALTA_MAIL_DESDE_FECHA = '' y todo el historial vuelve a contar.
+const FALTA_MAIL_DESDE_FECHA = '2026-12-10';   // formato AAAA-MM-DD
 
 // ¿Este tramo facturado entra en los reportes?
 // Un tramo sin mes marcado usa la fecha en que arrancó, igual que hacen los
