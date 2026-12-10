@@ -8601,6 +8601,12 @@ function renderDashboard(){
       const libTxt = textoLiberacionSolicitud(s);
       const etiqueta = sePuede ? 'Llamar' : (lib && !lib.vencida ? 'Avisarle la fecha' : 'Conseguirle equipo');
       const colorEt  = avisoVieja ? 'var(--rojo)' : (sePuede ? '#00838f' : (lib && !lib.vencida ? '#0277bd' : '#b3791f'));
+      // El cierre automático (cerrarSolicitudesEsperaCubiertas) solo tilda "atendida" sola
+      // cuando al MISMO cliente se le carga un alquiler del MISMO tipo que pidió. Si se lo
+      // resolvió con otro equipo distinto (caso NOVARA, Mateo 10/12/26: "ya fue cubierta su
+      // necesidad con otro equipo"), eso no lo detecta solo, y la tarjeta se queda pendiente
+      // para siempre. Antes solo se podía cerrar yendo a la pantalla de Solicitudes — ahora
+      // la ✕ de acá mismo la marca atendida sin salir del Inicio.
       return `<div class="pago-item" style="border-color:${colorEt}33;background:${colorEt}08;cursor:pointer;margin-bottom:.5rem" onclick="cargarAlquilerDesdeSolicitudEspera(${s.id})">
         <div style="width:11px;height:11px;border-radius:50%;background:${colorEt};flex-shrink:0"></div>
         <div class="pago-info">
@@ -8612,6 +8618,7 @@ function renderDashboard(){
           ${avisoVieja?`<div style="font-size:.78rem;margin-top:3px;color:var(--rojo);font-weight:700">⚠️ ${avisoVieja} — confirmá antes de ofrecerlo</div>`:''}
         </div>
         <span style="font-size:.75rem;font-weight:700;background:${colorEt}22;color:${colorEt};padding:2px 7px;border-radius:10px;white-space:nowrap">${etiqueta}</span>
+        ${ROL_ACTUAL!=='taller'?`<button onclick="event.stopPropagation();marcarSolicitudEsperaAtendida(${s.id});renderDashboard()" title="Ya se cubrió — marcar atendida" style="background:none;border:none;color:var(--txt3);cursor:pointer;font-size:.9rem;padding:0 2px;flex-shrink:0">✕</button>`:''}
       </div>`;
     }).join('');
   }
