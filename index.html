@@ -1713,7 +1713,7 @@ if ('serviceWorker' in navigator) {
             <textarea id="cot-flete-especial-nota" rows="2" placeholder="Ej: flete bonificado, cliente frecuente..." oninput="cotizar()"></textarea></div>
         </div>
         <div id="pesada-aviso" style="display:none;font-size:.75rem;color:var(--azul);margin-bottom:8px;background:rgba(30,136,229,.1);border-radius:6px;padding:5px 10px;">
-          ⚠ Máquina pesada — solo disponible flete Rosso
+          ⚠ Máquina pesada — flete con Rosso o Zapater, no con Alejandro
         </div>
         <div id="cot-localidad-box" style="display:none;margin-bottom:10px">
           <label class="flabel">Localidad de destino</label>
@@ -1832,7 +1832,7 @@ if ('serviceWorker' in navigator) {
             <button class="rb" id="cot2-rb-rosso" onclick="setFlete2Cot('rosso')">Rosso</button>
             <button class="rb" id="cot2-rb-otro" onclick="setFlete2Cot('otro')">Otro</button>
           </div>
-          <div id="cot2-pesada-aviso" style="display:none;font-size:.75rem;color:var(--azul);margin-bottom:8px;background:rgba(30,136,229,.1);border-radius:6px;padding:5px 10px;">⚠ Máquina pesada — solo Rosso</div>
+          <div id="cot2-pesada-aviso" style="display:none;font-size:.75rem;color:var(--azul);margin-bottom:8px;background:rgba(30,136,229,.1);border-radius:6px;padding:5px 10px;">⚠ Máquina pesada — flete con Rosso o Zapater, no con Alejandro</div>
           <div id="cot2-localidad-box" style="display:none;margin-bottom:10px">
             <label class="flabel">Localidad de destino (flete 2)</label>
             <input type="text" id="cot2-localidad" list="localidades-list" placeholder="Ej: Rafaela, Susana, Bella Italia..." oninput="cotizar();sugerirKmPorLocalidadCot2()">
@@ -2515,7 +2515,7 @@ Presupuesto v&aacute;lido por 15 d&iacute;as, sujeto a disponibilidad de equipos
               <button class="rb" id="alq-rb-zapater" onclick="setFleteAlq('zapater')">Zapater</button>
               <button class="rb" id="alq-rb-otro" onclick="setFleteAlq('otro')">Otro</button>
             </div>
-            <div id="alq-pesada-aviso" style="display:none;font-size:.75rem;color:var(--azul);background:rgba(30,136,229,.1);border-radius:6px;padding:5px 10px;margin-bottom:.5rem;">⚠ Máquina pesada — solo Rosso</div>
+            <div id="alq-pesada-aviso" style="display:none;font-size:.75rem;color:var(--azul);background:rgba(30,136,229,.1);border-radius:6px;padding:5px 10px;margin-bottom:.5rem;">⚠ Máquina pesada — flete con Rosso o Zapater, no con Alejandro</div>
             <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-bottom:.5rem;">
               <input type="checkbox" id="alq-flete-especial-check" onchange="toggleFleteEspecialAlq()">
               <span style="font-size:.83rem;font-weight:700;color:var(--txt)">Flete especial o bonificado</span>
@@ -2621,7 +2621,7 @@ Presupuesto v&aacute;lido por 15 d&iacute;as, sujeto a disponibilidad de equipos
                 <button class="rb" id="alq2-rb-rosso" onclick="setFleteAlq2('rosso')">Rosso</button>
                 <button class="rb" id="alq2-rb-otro" onclick="setFleteAlq2('otro')">Otro</button>
               </div>
-              <div id="alq2-pesada-aviso" style="display:none;font-size:.75rem;color:var(--azul);background:rgba(30,136,229,.1);border-radius:6px;padding:5px 10px;margin-bottom:.5rem;">⚠ Máquina pesada — solo Rosso</div>
+              <div id="alq2-pesada-aviso" style="display:none;font-size:.75rem;color:var(--azul);background:rgba(30,136,229,.1);border-radius:6px;padding:5px 10px;margin-bottom:.5rem;">⚠ Máquina pesada — flete con Rosso o Zapater, no con Alejandro</div>
               <div id="alq2-f-alej" style="display:none">
                 <label class="flabel">Destino</label>
                 <select id="alq2-alej-dest" onchange="autocompletarLocalidadAlq2(this);calcTotalAlq()">
@@ -9510,10 +9510,11 @@ const PESADAS=['haulotte','snorkel','alo140e'];
    liviano y quedaba corto. (Mateo, 16/11/26.)
 
    Son DOS cosas distintas y por eso hay dos funciones:
-    · hayPesadaEnGrupo  → la máquina es pesada: SOLO la puede llevar Rosso,
-      porque Alejandro no tiene equipo para eso. Eso no cambió.
-    · rossoCobraComoPesada → cuánto cobra Rosso. Dos livianas juntas no cambian
-      QUIÉN puede llevarlas, solo CUÁNTO sale.
+    · hayPesadaEnGrupo  → la máquina es pesada: la puede llevar Rosso o Zapater
+      (desde el 11/12/26, Mateo: "ya no es solo Rosso quien la lleva"), pero NO
+      Alejandro, que no tiene equipo para eso. Eso no cambió.
+    · rossoCobraComoPesada → cuánto cobra ROSSO puntualmente. Dos livianas
+      juntas no cambian QUIÉN puede llevarlas, solo CUÁNTO sale con Rosso.
    Meterlas en una sola variable fue lo que hizo que, al querer arreglar el
    precio, se escondiera Alejandro en viajes donde sí podía ir. */
 function hayPesadaEnGrupo(tipos){
@@ -9548,7 +9549,7 @@ function tiposGrupoAlq(g){
 // El texto que explica por qué quedó marcado como pesado. Vacío = no hay nada que decir.
 function avisoPesadaTxt(tipos){
   const t = (tipos||[]).filter(Boolean);
-  if(hayPesadaEnGrupo(t)) return '⚠ Máquina pesada — solo Rosso';
+  if(hayPesadaEnGrupo(t)) return '⚠ Máquina pesada — flete con Rosso o Zapater, no con Alejandro';
   if(t.length >= 2) return `${t.length} máquinas en el mismo viaje — Rosso lo cobra como flete pesado`;
   return '';
 }
@@ -17895,7 +17896,7 @@ function syncPesadaAlq(){
   const tipoDe = id => (EQUIPOS.find(e=>e.id===id)||{}).tipo;
   const tiposG1 = grupo1Ids.map(tipoDe);
   const tiposG2 = grupo2Ids.map(tipoDe);
-  // "Es pesada" (solo la lleva Rosso) y "Rosso la cobra como pesada" son distintas:
+  // "Es pesada" (la lleva Rosso o Zapater, no Alejandro) y "Rosso la cobra como pesada" son distintas:
   // dos livianas en el mismo viaje salen al precio de pesada pero las puede llevar
   // cualquiera. Ver rossoCobraComoPesada.
   const esPesada = hayPesadaEnGrupo(tiposG1);
@@ -20654,70 +20655,11 @@ function renderFacturacion(){
         </div>`;
   }
 
-  // ── ALQUILERES ABIERTOS CON DÍAS CORRIENDO SIN FACTURAR ──────────────────
-  // Van arriba de todo: es plata que la máquina ya generó y que no está en ninguna
-  // factura ni en ningún reporte. Mientras no se cargue, el rendimiento del mes de
-  // ese equipo sale más bajo de lo real.
-  const corriendo = ALQUILERES
-    .map(a=>({a, dias:diasSinFacturarAlq(a)}))
-    .filter(x=>x.dias>0 && matchBusca(x.a))
-    .sort((x,y)=>y.dias-x.dias);
-
-  if(corriendo.length && !soloBuscador){
-    const totalDias=corriendo.reduce((s,x)=>s+x.dias,0);
-    h += `<div style="background:rgba(229,168,59,.12);border-left:3px solid #e5a83b;border-radius:0 9px 9px 0;padding:11px 15px;margin-bottom:1.2rem">
-      <div style="font-size:.85rem;font-weight:700;color:var(--txt);margin-bottom:3px">
-        ${corriendo.length} alquiler${corriendo.length!==1?'es':''} sin cerrar con días sin facturar
-        <span style="font-weight:600;color:var(--txt2)">· ${totalDias} día${totalDias!==1?'s':''} en total</span>
-      </div>
-      <div style="font-size:.78rem;color:var(--txt2);line-height:1.5;margin-bottom:8px">
-        ${(()=>{
-          // Antes decía "estas máquinas están trabajando" para todas. Falso cuando alguna
-          // ya volvió: el alquiler sigue sin cerrar, pero la máquina está en el galpón.
-          // Se cuentan las dos situaciones por separado. (Mateo, 5/11/26.)
-          const enObra  = corriendo.filter(({a})=>!hastaCuandoCorreAlq(a).volvio).length;
-          const volvieron = corriendo.length - enObra;
-          const p = [];
-          if(enObra) p.push(`<b>${enObra}</b> ${enObra===1?'sigue':'siguen'} en obra y ${enObra===1?'suma':'suman'} un día más cada mañana`);
-          if(volvieron) p.push(`<b>${volvieron}</b> ya ${volvieron===1?'volvió':'volvieron'} al depósito y solo ${volvieron===1?'falta':'faltan'} facturar${volvieron===1?'lo':'los'} y cerrar${volvieron===1?'lo':'los'}`);
-          return p.join(' · ') + '.';
-        })()}
-        Hasta que se carguen, el rendimiento del mes de esos equipos va a salir más bajo del real.
-      </div>
-      ${corriendo.map(({a,dias})=>{
-        // Un alquiler que arrancó antes del arranque limpio arrastra días de meses
-        // anteriores. Si se facturan de una, esa plata cae entera en el mes actual y
-        // lo infla con trabajo que no es de este mes. Se marca aparte para que se vea.
-        const viejo = REPORTES_DESDE_MES && a.fin && a.fin.slice(0,7) < REPORTES_DESDE_MES;
-        return `
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:7px 0;border-top:1px solid var(--border)">
-          <div style="flex:1;min-width:210px;font-size:.81rem">
-            <b style="color:var(--txt)">${a.equipoNombre}</b> · ${a.cliente}
-            <span style="display:block;color:var(--txt2);font-size:.76rem">
-              Facturado hasta el ${fmtD(a.fin)} · <b style="color:#b3791f">${dias} día${dias!==1?'s':''} sin facturar</b>${(()=>{const t=textoDiasSinFacturarPorMes(a);return t?` <span style="color:var(--txt3)">(${t})</span>`:'';})()}
-            </span>
-            ${(()=>{
-              // "Alquiler abierto" es el estado del PAPEL, no el de la máquina. Si taller
-              // ya la marcó de vuelta, decir solo "abierto" confunde: parece que el equipo
-              // sigue en la obra. Se aclara el estado real y qué falta hacer en cada caso.
-              // (Mateo, 5/11/26: "la S-15 está en el taller y ahí me la indicás como abierto".)
-              const c = hastaCuandoCorreAlq(a);
-              return c.volvio
-                ? `<span style="display:block;color:var(--verde);font-size:.74rem;margin-top:2px">Ya volvió al depósito el ${fmtD(c.fecha)} — no suma más días. Falta facturar estos ${dias} y cerrar el alquiler.</span>`
-                : `<span style="display:block;color:var(--txt3);font-size:.74rem;margin-top:2px">La máquina sigue en obra: mañana suma un día más.</span>`;
-            })()}
-            ${viejo?`<span style="display:block;color:var(--rojo);font-size:.74rem;margin-top:2px">
-              ⚠ Viene facturado desde antes de ${mesLabel(REPORTES_DESDE_MES).toLowerCase()}: estos días son de meses anteriores.
-              Si Walter ya los facturó por fuera, no los cargues acá — cerrá el alquiler y abrí uno nuevo desde ${mesLabel(REPORTES_DESDE_MES).toLowerCase()}.
-            </span>`:''}
-          </div>
-          <span style="display:flex;gap:6px;flex-shrink:0">
-            <button onclick="verDetalleAlq(${a.id})" class="btn-lim" style="padding:5px 10px;font-size:.75rem">Ver</button>
-            <button onclick="agregarDiasFacturablesAlq(${a.id})" class="${viejo?'btn-lim':'btn-nuevo'}" style="padding:5px 10px;font-size:.75rem">Facturar ${dias} día${dias!==1?'s':''}</button>
-          </span>
-        </div>`;}).join('')}
-    </div>`;
-  }
+  // El bloque "alquileres sin cerrar con días sin facturar" que vivía acá se sacó —
+  // Mateo, 11/12/26: "esa info... creo que no me sirve y confunde.. la sacaría". Seguía
+  // mostrando días corridos de equipos aunque nunca se fueran a facturar así tal cual
+  // (ver su comentario sobre la tijera: a veces el equipo sale 5 días pero se cobran
+  // 2 o 3), así que el número de "días sin facturar" no era plata real pendiente.
 
   if(!pendientes.length){
     h += `<p style="color:var(--txt3);font-size:.85rem;text-align:center;margin:1rem 0 2rem">No hay alquileres pendientes de facturar${REPORTES_DESDE_MES?` desde ${mesLabel(REPORTES_DESDE_MES).toLowerCase()}`:''}.</p>`;
@@ -24119,7 +24061,14 @@ function chunksFacturablesAlq(a){
   // hay que sumar la porción base aparte, o se contaría dos veces.
   const baseFusionadaEnChunk = hayParciales && a.diasAgregados[0].desde===a.inicio;
   const precioBase = hayParciales ? (a.precioBase!=null ? a.precioBase : a.precio||0) : (a.precio||0);
-  const diasBase = hayParciales ? (a.diasBase!=null ? a.diasBase : a.dias||0) : (a.dias||0);
+  // Si hubo retiro anticipado CON descuento (a.ajusteRetiroAnticipado solo se carga cuando
+  // de verdad se descontó — ver confirmarRetiroAnticipado), a.dias se queda con los días
+  // ORIGINALES contratados; solo a.precio baja. Sin esto, el reporte de Máquinas contaba
+  // de más días de los que en realidad se cobraron ("tijera": sale 5 días, se cobran 3) y
+  // el $/día de esa máquina salía más bajo de lo real. Mateo, 11/12/26: "tengo diferencias
+  // de 1 o 2 días... puede ser por los días que se manda la tijera... como en Bahuen".
+  const diasBase = hayParciales ? (a.diasBase!=null ? a.diasBase : a.dias||0)
+    : (a.ajusteRetiroAnticipado ? a.ajusteRetiroAnticipado.diasReales : (a.dias||0));
   const finBase = hayParciales ? (a.finBase || a.fin) : (a.retiradoAnticipado || a.fin);
   if(!baseFusionadaEnChunk && (a.mesFacturado || a.sinFactura)){
     chunks.push({esBase:true, monto:precioBase, dias:diasBase, diasCobrados:diasBase, inicio:a.inicio, fin:finBase, mes:a.mesFacturado || a.mesCuenta || null});
