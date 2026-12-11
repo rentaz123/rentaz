@@ -11969,6 +11969,17 @@ function renderAgenda(){
   const misTareas = agendaMisTareas();
   const porDia = {};
   misTareas.forEach(t=>{ (porDia[t.fecha]=porDia[t.fecha]||[]).push(t); });
+  // Además de la fecha para la que estaba pedida (t.fecha), el día en que REALMENTE se
+  // hizo (t.hechaEn) si fue distinto. Mateo, 10/12/26: "se cargó el 4 pero el día que se
+  // hizo, que figure ahí que se hizo" — una tarea pedida el 4 y hecha el 9 tiene que
+  // dejar evidencia en la celda del 9, no solo en la del 4 (ver agendaRenderDiaModal,
+  // mismo criterio, para cuando se abre el día).
+  const porDiaHecha = {};
+  misTareas.forEach(t=>{
+    if(!t.hecha || !t.hechaEn) return;
+    const fechaHecha = new Date(t.hechaEn).toISOString().slice(0,10);
+    if(fechaHecha!==t.fecha) (porDiaHecha[fechaHecha]=porDiaHecha[fechaHecha]||[]).push(t);
+  });
   // Lo atrasado de días anteriores que sigue sin hacerse "rueda" hasta hoy — mismo
   // criterio que ya usa la lista de taller (ver renderAgendaTaller/"pasa solo al día
   // siguiente"). Sin esto, una tarea vencida del 4 solo se veía marcada en la celda
@@ -11983,6 +11994,7 @@ function renderAgenda(){
     const fecha = `${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
     const esHoy = fecha===hoy;
     const tareasDia = porDia[fecha]||[];
+    const hechasAca = porDiaHecha[fecha]||[];
     const pendientes = esHoy ? tareasDia.filter(t=>!t.hecha).concat(atrasadasQueRuedan) : tareasDia.filter(t=>!t.hecha);
     let fondo = 'var(--bg2)';
     if(pendientes.length){
@@ -11999,7 +12011,7 @@ function renderAgenda(){
     const hayPendienteHoy = esHoy && pendientes.length>0;
     const bordeHoy = hayUrgentePendienteHoy ? '2px solid var(--rojo)' : (hayPendienteHoy ? '2px solid #e5a83b' : '2px solid var(--verde)');
     let marca = '';
-    if(tareasDia.length || pendientes.length) marca = pendientes.length ? `<span style="font-size:.64rem;font-weight:700;color:${hayUrgentePendienteHoy?'var(--rojo)':'var(--txt2)'}">${pendientes.length}${esHoy?' pendiente'+(pendientes.length!==1?'s':''):''}</span>` : `<span style="font-size:.7rem;color:var(--verde)">✓</span>`;
+    if(tareasDia.length || pendientes.length || hechasAca.length) marca = pendientes.length ? `<span style="font-size:.64rem;font-weight:700;color:${hayUrgentePendienteHoy?'var(--rojo)':'var(--txt2)'}">${pendientes.length}${esHoy?' pendiente'+(pendientes.length!==1?'s':''):''}</span>` : `<span style="font-size:.7rem;color:var(--verde)">✓</span>`;
     celdas += `<div onclick="agendaAbrirDia('${fecha}')" style="cursor:pointer;border-radius:8px;padding:7px 2px;min-height:50px;background:${fondo};border:${esHoy?bordeHoy:'1px solid var(--border)'};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px">
         <span style="font-size:.78rem;font-weight:${esHoy?800:400};color:${hayUrgentePendienteHoy?'var(--rojo)':'var(--txt)'}">${d}</span>
         ${marca}
@@ -12105,11 +12117,19 @@ function agendaRenderDiaModal(){
   // calendario (ver renderAgenda) y en la lista de taller: si no, el aviso en la celda
   // del día prometía más tareas de las que el modal terminaba mostrando.
   const esHoyModal = fecha===hoyISO();
-  const tareas = agendaMisTareas().filter(t=>t.fecha===fecha || (esHoyModal && !t.hecha && t.fecha<fecha))
+  const fD = s => { const [yy,mm,dd]=s.split('-'); return `${dd}/${mm}`; };
+  // Además de lo pedido PARA este día, lo que se completó REALMENTE este día aunque
+  // estuviera pedido para otro — Mateo, 10/12/26: "se cargó el 4 pero el día que se
+  // hizo, que figure ahí que se hizo". Así al abrir el 9 aparece la tarea del 4 que
+  // se tildó ese día, y al abrir el 4 sigue viéndose que se pidió ahí (ver abajo).
+  const tareas = agendaMisTareas().filter(t=>t.fecha===fecha
+      || (esHoyModal && !t.hecha && t.fecha<fecha)
+      || (t.hecha && t.hechaEn && t.fecha!==fecha && new Date(t.hechaEn).toISOString().slice(0,10)===fecha))
     .sort((a,b)=> (a.hecha?1:0)-(b.hecha?1:0) || (AGENDA_PRIORIDADES[b.prioridad]?.orden||0)-(AGENDA_PRIORIDADES[a.prioridad]?.orden||0));
   const lista = tareas.length ? tareas.map(t=>{
     const pr = AGENDA_PRIORIDADES[t.prioridad] || AGENDA_PRIORIDADES.media;
-    const vieneDeAntes = t.fecha<fecha ? ` · <span style="color:#a85d58;font-weight:700">atrasada</span>` : '';
+    const vieneDeAntes = (t.fecha<fecha && !t.hecha) ? ` · <span style="color:#a85d58;font-weight:700">atrasada</span>` : '';
+    const pedidaOtroDia = (t.hecha && t.fecha!==fecha) ? ` · <span style="color:var(--txt3)">pedida el ${fD(t.fecha)}</span>` : '';
     // Quién y a qué hora la marcó hecha, y la observación si dejó una — mismo
     // detalle que en la lista de taller (ver renderAgendaTaller), acá es donde
     // Mateo/Fabiana lo ven cuando miran la agenda de taller.
@@ -12136,7 +12156,7 @@ function agendaRenderDiaModal(){
         <input type="checkbox" ${t.hecha?'checked':''} onchange="agendaToggleHecha(${t.id})" style="width:17px;height:17px;cursor:pointer;flex-shrink:0">
         <div style="flex:1;min-width:0">
           <div style="font-size:.85rem;overflow-wrap:anywhere;color:${t.hecha?'var(--txt3)':pr.fg};text-decoration:${t.hecha?'line-through':'none'}">${String(t.texto||'').replace(/</g,'&lt;')}</div>
-          ${vieneDeAntes?`<div style="font-size:.7rem;color:var(--txt3);margin-top:1px">${pr.label}${vieneDeAntes}</div>`:''}
+          ${(vieneDeAntes||pedidaOtroDia)?`<div style="font-size:.7rem;color:var(--txt3);margin-top:1px">${pr.label}${vieneDeAntes}${pedidaOtroDia}</div>`:''}
           ${detalleHecha}
           ${obsHtml}
           ${!t.hecha?agendaBtnLlamar(t.telefono):''}
@@ -19419,9 +19439,14 @@ function copiarAlq(id){
   txt+=`Cliente: ${a.cliente}\n\n`;
   hermanos.forEach((h,i)=>{
     if(i>0) txt+='\n';
-    const fechaCierre = h.retiradoAnticipado||h.fechaRetiro||h.fin;
+    // Fechas REALES de entrega/retiro, no las pactadas de entrada — Mateo, 11/12/26:
+    // "del alquiler real de los días que finalmente el cliente ocupó". Si alguna
+    // todavía no pasó (alquiler en curso, o sin retiro físico cargado), se usa la
+    // pactada como antes — eso es lo único que hay hasta que pase de verdad.
+    const fechaInicioReal = h.entregaFisicaFecha || h.inicio;
+    const fechaCierreReal = h.retiradoAnticipado || h.retiroFisicoFecha || h.fechaRetiro || h.fin;
     txt+=`Equipo: ${nombreConAlturaAclarada(h.equipoNombre, h.categoria)}\n`;
-    txt+=`Período: ${fmtD(h.inicio)} al ${fmtD(fechaCierre)} · ${h.dias} día${h.dias!==1?'s':''}\n`;
+    txt+=`Período: ${fmtD(fechaInicioReal)} al ${fmtD(fechaCierreReal)} · ${h.dias} día${h.dias!==1?'s':''}\n`;
     if(h.precio) txt+=`Valor alquiler: ${fmt(h.precio)}\n`;
   });
   if(a.fVal || (a.fExtras&&a.fExtras.length)){
@@ -19720,6 +19745,11 @@ function verDetalleAlq(id){
     }
   }
   botones+=`<button onclick="editarAlq(${a.id})" class="btn-lim" style="flex:1;padding:8px;font-size:.8rem">Editar</button>`;
+  // Mateo, 11/12/26: "pasar un detalle de esto, como si fuese la cotización, pero del
+  // alquiler real" — copiarAlq() ya armaba este texto (cliente, equipo, período, flete,
+  // subtotal/IVA/total) pensado para pegar en WhatsApp, pero no estaba enganchado a
+  // ningún botón. Se muestra acá para buscarlo y sacarlo directo desde su propio detalle.
+  if(!esTallerVista()) botones+=`<button onclick="copiarAlq(${a.id})" class="btn-lim" style="flex:1;padding:8px;font-size:.8rem">Copiar detalle (WhatsApp)</button>`;
   if(!esTallerVista()) botones+=`<button onclick="compensarDiaAlq(${a.id})" class="btn-lim" style="flex:1;padding:8px;font-size:.8rem">Compensar día sin cargo</button>`;
   if(a.abierto){
     if(!esTallerVista()) botones+=`<button onclick="agregarDiasFacturablesAlq(${a.id})" class="btn-lim" style="flex:1;padding:8px;font-size:.8rem">Agregar factura parcial (días confirmados)</button>`;
