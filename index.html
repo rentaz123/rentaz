@@ -20467,12 +20467,17 @@ function bloqueFacturacionRiv(){
   return `<div class="sec-divider" style="margin:1.2rem 0 .6rem">Planilla Rivadavia (${pendientes.length})</div>`
     + `<div style="font-size:.76rem;color:var(--txt3);margin-bottom:.6rem">El autoelevador en Rivadavia se factura a mes vencido: lo trabajado en un mes se factura al mes siguiente, y ahí cuenta en los reportes.</div>`
     + pendientes.map(g=>{
+      // El resto de Facturación siempre muestra el total CON IVA (ver "Total sin
+      // facturar" más arriba, que suma a.tot). Acá se mostraba el neto nomás —
+      // inconsistente con el resto de la pantalla. Mateo, 14/12/26: "si yo siempre
+      // veo el total de la factura en facturación... está mal [que acá no]".
       const total = g.pend.reduce((s,r)=>s+rivMontoReg(r),0);
+      const totalConIva = total*1.21;
       const abiertasDelMes = abiertas.filter(r=>String(r.fecha).slice(0,7)===g.ym).length;
       return `<div class="pago-item" style="border-color:rgba(0,131,143,.45);background:rgba(0,131,143,.06);margin-bottom:.5rem">
         <div class="pago-info">
           <div class="pago-concepto" style="font-size:.95rem">Autoelevador en Rivadavia · ${mesLabelRiv(g.ym)}</div>
-          <div class="pago-meta" style="font-size:.8rem;margin-top:3px">${g.pend.length} jornada${g.pend.length!==1?'s':''} · ${fmtHoras(g.pend)} h · ${fmt(total)}</div>
+          <div class="pago-meta" style="font-size:.8rem;margin-top:3px">${g.pend.length} jornada${g.pend.length!==1?'s':''} · ${fmtHoras(g.pend)} h · ${fmt(total)} + IVA = <b>${fmt(totalConIva)}</b></div>
           <div style="font-size:.78rem;margin-top:2px;color:var(--verde);font-weight:700">Se factura en ${mesLabel(mesSiguienteDe(g.ym))} — ahí va a contar en los reportes</div>
           ${abiertasDelMes?`<div style="font-size:.76rem;color:var(--rojo);margin-top:2px">⚠ Quedan ${abiertasDelMes} jornada${abiertasDelMes!==1?'s':''} sin cerrar en ${mesLabelRiv(g.ym)} — esas no entran hasta que se les cargue la hora de entrada.</div>`:''}
           ${g.fact.length?`<div style="font-size:.76rem;color:var(--txt3);margin-top:2px">(${g.fact.length} jornada${g.fact.length!==1?'s':''} de ese mes ya estaban facturadas)</div>`:''}
@@ -21339,6 +21344,10 @@ function renderRivadavia(){
     const totalMediasHoras=regs.reduce((s,r)=>s+rivBloques(r),0); // cada bloque = 1 media hora facturada
     const totalHoras=totalMediasHoras/2; // suma de todas las medias horas del mes, en horas
     const totalMonto=totalHoras*rivPrecioHora();
+    // Total CON IVA: es el que se muestra grande, igual que en el resto de
+    // Facturación (y en la tarjeta de esto mismo que aparece ahí). El neto
+    // (totalMonto) queda solo como el detalle de cómo se arma el número.
+    const totalConIva=totalMonto*1.21;
     const facturado=regs.every(r=>r.mesFacturado);
     const algunoFacturado=regs.some(r=>r.mesFacturado);
     const pendientes=regs.filter(r=>!r.mesFacturado).length;
@@ -21347,9 +21356,9 @@ function renderRivadavia(){
     h+=`<div style="background:var(--bg2);border:1px solid var(--border2);border-radius:12px;padding:.9rem;margin-bottom:1rem">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.6rem;flex-wrap:wrap;gap:6px">
         <div style="font-size:.95rem;font-weight:700;color:var(--txt)">${grupo.ym==='sin-fecha'?'Sin fecha':mesLabelRiv(grupo.ym)}</div>
-        <div style="font-size:.82rem;font-weight:700;color:var(--verde)">${fmt(totalMonto)}</div>
+        <div style="font-size:.82rem;font-weight:700;color:var(--verde)">${fmt(totalConIva)}</div>
       </div>
-      <div style="font-size:.76rem;color:var(--txt2);margin-bottom:.3rem">${regs.length} registro${regs.length!==1?'s':''} · ${totalMediasHoras} media${totalMediasHoras!==1?'s':''} hora${totalMediasHoras!==1?'s':''} = <b style="color:var(--txt)">${horasTxt} h</b> × ${fmt(rivPrecioHora())}/h = <b style="color:var(--verde)">${fmt(totalMonto)}</b>${facturado?' · facturado':(algunoFacturado?` · ${pendientes} pendiente(s)`:'')}</div>
+      <div style="font-size:.76rem;color:var(--txt2);margin-bottom:.3rem">${regs.length} registro${regs.length!==1?'s':''} · ${totalMediasHoras} media${totalMediasHoras!==1?'s':''} hora${totalMediasHoras!==1?'s':''} = <b style="color:var(--txt)">${horasTxt} h</b> × ${fmt(rivPrecioHora())}/h = <b style="color:var(--txt)">${fmt(totalMonto)}</b> + IVA = <b style="color:var(--verde)">${fmt(totalConIva)}</b>${facturado?' · facturado':(algunoFacturado?` · ${pendientes} pendiente(s)`:'')}</div>
       <div style="font-size:.72rem;color:var(--txt3);margin-bottom:.7rem">(${rivFmtDuracion(totalMin)} de uso real anotado — se factura por media hora)</div>`;
 
     // Tabla de registros (replica la planilla física: fecha, lugar, salida, entrada, responsable)
@@ -21395,7 +21404,7 @@ function renderRivadavia(){
       if(facturado){
         h+=`<button onclick="desfacturarMesRiv('${grupo.ym}')" class="btn-lim" style="width:100%;margin-top:.7rem;padding:8px;font-size:.78rem;color:var(--rojo)">↩️ Desmarcar mes como facturado</button>`;
       } else {
-        h+=`<button onclick="facturarMesRiv('${grupo.ym}')" class="btn-nuevo" style="width:100%;margin-top:.7rem;padding:9px;font-size:.82rem">Facturar ${mesLabelRiv(grupo.ym)} (${fmt(totalMonto)})</button>`;
+        h+=`<button onclick="facturarMesRiv('${grupo.ym}')" class="btn-nuevo" style="width:100%;margin-top:.7rem;padding:9px;font-size:.82rem">Facturar ${mesLabelRiv(grupo.ym)} (${fmt(totalConIva)})</button>`;
         if(algunoFacturado){
           h+='<div style="font-size:.72rem;color:var(--txt3);margin-top:4px;text-align:center">Al facturar se marcan solo los registros que todavía están pendientes.</div>';
         }
