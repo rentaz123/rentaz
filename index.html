@@ -20164,16 +20164,27 @@ function siguienteNumeroFactura(){
     const m = String(txt).trim().match(/^(.*?)(\d+)$/);
     return m ? {prefijo:m[1], num:m[2]} : null;
   };
-  // Los números emitidos viven en DOS lugares: el de la factura única de un alquiler de
-  // fecha fija (a.numeroFactura) y el de cada factura parcial o extra
-  // (a.diasAgregados[].numeroFactura). Hay que mirar los dos, o la sugerencia se queda
-  // vieja apenas se carga una segunda factura sobre el mismo alquiler.
+  // Los números emitidos viven en TRES lugares: el de la factura única de un alquiler de
+  // fecha fija (a.numeroFactura), el de cada factura parcial o extra
+  // (a.diasAgregados[].numeroFactura), y el de cada mes facturado de Rivadavia
+  // (PLANILLA_RIV[].numeroFactura). Una factura es una factura, numeradas todas en la
+  // misma serie — si no se mira Rivadavia acá, la sugerencia queda atrasada apenas
+  // Walter emite una factura de Rivadavia entre medio. (Mateo, 14/12/26: "una factura es
+  // una factura... que me importa el cliente".)
   const emitidas = [];
   ALQUILERES.forEach(a=>{
     if(a.numeroFactura && String(a.numeroFactura).trim()) emitidas.push({num:a.numeroFactura, cuando:a.facturadoEn||0});
     (a.diasAgregados||[]).forEach(d=>{
       if(d.numeroFactura && String(d.numeroFactura).trim()) emitidas.push({num:d.numeroFactura, cuando:d.facturadoEn||0});
     });
+  });
+  const rivVistos = new Set();
+  (PLANILLA_RIV||[]).forEach(r=>{
+    if(!r.numeroFactura || !String(r.numeroFactura).trim()) return;
+    const clave = r.mesFacturado+'|'+r.numeroFactura;
+    if(rivVistos.has(clave)) return;   // todos los registros de un mes comparten N°: no duplicar
+    rivVistos.add(clave);
+    emitidas.push({num:r.numeroFactura, cuando:r.facturadoEn||0});
   });
   if(!emitidas.length) return '';
   const ultimo = emitidas.slice().sort((x,y)=>y.cuando-x.cuando)[0];
@@ -21269,7 +21280,28 @@ async function facturarMesRiv(ym){
   // quedan mostrando el estado anterior (ver programarRefrescoPantalla).
   if(typeof renderFacturacion==='function') renderFacturacion();
   renderReportes(); renderDashboard();
-  alert(`${mesLabelRiv(ym)} facturado — ${fmt(total)}.\n\nCuenta en el reporte de ${mesLabel(mesRep)}.`);
+  // El N° de factura de Rivadavia lo emite Walter en papel/AFIP, la app no inventa
+  // ninguno — pero si no se carga acá, después no hay forma de rastrear esta
+  // factura por su número. Mateo, 14/12/26: "quiero tener las facturas rastreables
+  // por su número". Mismo patrón que facturarAlquilerAuto.
+  const num = prompt(`${mesLabelRiv(ym)} facturado — ${fmt(total)}. Cuenta en el reporte de ${mesLabel(mesRep)}.\n\nNúmero de factura (el que puso Walter — opcional, se puede cargar después):`, siguienteNumeroFactura());
+  if(num!==null && num.trim()){
+    delMes.forEach(r=>{ r.numeroFactura=num.trim(); });
+    guardarPlanillaRiv();
+    renderRivadavia();
+  }
+}
+// Carga o corrige el N° de factura de un mes de Rivadavia ya facturado — mismo
+// motivo que editarNumeroFactura: poder rastrear la factura por su número después.
+function editarNumeroFacturaRiv(ym){
+  const delMes=PLANILLA_RIV.filter(r=>r.fecha && r.fecha.slice(0,7)===ym && r.mesFacturado===ym);
+  if(!delMes.length) return;
+  const actual = delMes.find(r=>r.numeroFactura)?.numeroFactura || '';
+  const num = prompt(`N° de factura para Rivadavia · ${mesLabelRiv(ym)}:`, actual||siguienteNumeroFactura());
+  if(num===null) return;
+  delMes.forEach(r=>{ r.numeroFactura=num.trim(); });
+  guardarPlanillaRiv();
+  renderRivadavia();
 }
 async function desfacturarMesRiv(ym){
   const delMes=PLANILLA_RIV.filter(r=>r.fecha && r.fecha.slice(0,7)===ym && r.mesFacturado);
@@ -21375,6 +21407,10 @@ function renderRivadavia(){
     const algunoFacturado=regs.some(r=>r.mesFacturado);
     const pendientes=regs.filter(r=>!r.mesFacturado).length;
     const horasTxt = Number.isInteger(totalHoras) ? totalHoras : String(totalHoras).replace('.',',');
+    // N° de factura: lo emite Walter en papel/AFIP, acá solo se guarda para poder
+    // rastrearla después (Mateo, 14/12/26). Todos los registros de un mes facturado
+    // comparten el mismo número, así que alcanza con mirar el primero que lo tenga.
+    const numeroFacturaMes = facturado ? (regs.find(r=>r.numeroFactura)?.numeroFactura || '') : '';
 
     h+=`<div style="background:var(--bg2);border:1px solid var(--border2);border-radius:12px;padding:.9rem;margin-bottom:1rem">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.6rem;flex-wrap:wrap;gap:6px">
@@ -21382,6 +21418,7 @@ function renderRivadavia(){
         <div style="font-size:.82rem;font-weight:700;color:var(--verde)">${fmt(totalConIva)}</div>
       </div>
       <div style="font-size:.76rem;color:var(--txt2);margin-bottom:.3rem">${regs.length} registro${regs.length!==1?'s':''} · ${totalMediasHoras} media${totalMediasHoras!==1?'s':''} hora${totalMediasHoras!==1?'s':''} = <b style="color:var(--txt)">${horasTxt} h</b> × ${fmt(rivPrecioHora())}/h = <b style="color:var(--txt)">${fmt(totalMonto)}</b> + IVA = <b style="color:var(--verde)">${fmt(totalConIva)}</b>${facturado?' · facturado':(algunoFacturado?` · ${pendientes} pendiente(s)`:'')}</div>
+      ${facturado?`<div style="font-size:.76rem;margin-bottom:.4rem">${numeroFacturaMes?`N° <b style="color:var(--txt)">${numeroFacturaMes}</b>`:'<span style="color:var(--rojo)">sin N° de factura</span>'} <a href="javascript:void(0)" onclick="editarNumeroFacturaRiv('${grupo.ym}')" style="color:var(--txt2);text-decoration:underline;margin-left:4px">${numeroFacturaMes?'editar':'cargar'}</a></div>`:''}
       <div style="font-size:.72rem;color:var(--txt3);margin-bottom:.7rem">(${rivFmtDuracion(totalMin)} de uso real anotado — se factura por media hora)</div>`;
 
     // Tabla de registros (replica la planilla física: fecha, lugar, salida, entrada, responsable)
