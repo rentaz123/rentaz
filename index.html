@@ -24508,6 +24508,34 @@ function renderRepMaquinas(){
     }
   });
 
+  // El detalle de cada renglón venía con UNA fila por jornada de Rivadavia — una
+  // salida de 2 horas aparecía como su propio "alquiler" de $35.000, y un mes con
+  // 10 salidas mostraba 10 filas iguales en vez de una sola con el total real.
+  // Mateo, 14/12/26: "a reportes pasa lo que se factura" — y Rivadavia factura una
+  // vez por mes, no una vez por salida. Se agrupan acá, en el detalle nomás (no en
+  // alquileresRivParaReportes: Ventas sigue necesitando cada jornada por separado).
+  Object.keys(repMaquinasFilasPorGrupo).forEach(key=>{
+    const filas = repMaquinasFilasPorGrupo[key];
+    const rivFilas = filas.filter(f=>f.a._rivadavia);
+    if(!rivFilas.length) return;
+    const normales = filas.filter(f=>!f.a._rivadavia);
+    const porMes = {};
+    rivFilas.forEach(f=>{
+      const mes = f.a.mesFacturado;
+      if(!porMes[mes]) porMes[mes]={mes, dias:0, diasCalendario:0, monto:0, desde:f.a.inicio, hasta:f.a.fin, jornadas:0, cliente:f.a.cliente, equipoNombre:f.a.equipoNombre};
+      const g=porMes[mes];
+      g.dias+=f.dias; g.diasCalendario+=f.diasCalendario; g.monto+=f.monto; g.jornadas+=1;
+      if(f.a.inicio<g.desde) g.desde=f.a.inicio;
+      if(f.a.fin>g.hasta) g.hasta=f.a.fin;
+    });
+    const rivAgrupadas = Object.values(porMes).map(g=>({
+      a:{id:'riv-det-'+key+'-'+g.mes, equipoNombre:g.equipoNombre, cliente:g.cliente,
+         inicio:g.desde, fin:g.hasta, mesFacturado:g.mes, _rivadavia:true, _rivJornadas:g.jornadas},
+      dias:g.dias, diasCalendario:g.diasCalendario, monto:g.monto, tramo:null
+    }));
+    repMaquinasFilasPorGrupo[key] = [...normales, ...rivAgrupadas];
+  });
+
   const stats=Object.values(porGrupo)
     .map(x=>({...x, promedio: x.dias>0 ? x.monto/x.dias : 0}))
     .sort((a,b)=>b.monto-a.monto);
