@@ -16165,7 +16165,17 @@ function guardarModalCliente(){
   if(clienteEditandoId){
     const c = CLIENTES.find(x=>x.id===clienteEditandoId);
     if(!c){ cerrarModalCliente(); return; }
+    const nombreViejo = c.nombre;
     Object.assign(c, datos);
+    // Los alquileres y solicitudes guardan el nombre del cliente aparte (para no
+    // tener que buscarlo por id en cada pantalla), así que si se corrige acá —
+    // ej. Mateo, 14/12/26: "lo coticé mal escrito... me le faltaba una N al
+    // apellido Soltermann" — había que corregirlo a mano en cada uno. Ahora se
+    // actualiza solo en todos los que son de este cliente.
+    if(nombre!==nombreViejo){
+      ALQUILERES.forEach(a=>{ if(a.clienteId===c.id) a.cliente=nombre; });
+      SOLICITUDES_ESPERA.forEach(s=>{ if(s.clienteId===c.id) s.cliente=nombre; });
+    }
     marcarAccionUndo(`Editar cliente "${c.nombre}"`, 'clientes');
   }else{
     CLIENTES.unshift(Object.assign({id: Date.now()}, datos));
