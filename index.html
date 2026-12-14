@@ -19111,7 +19111,20 @@ async function guardarAlq(){
     // ir a buscarlo) pero al editar cambió la fecha y/u hora de retiro, ese "pendiente"
     // quedó desactualizado — se resetea para que no siga apareciendo en "Para retirar"
     // hasta que se vuelva a confirmar el retiro con la fecha nueva.
-    const retiroSigueIgual = orig && orig.fechaRetiro===fechaRetiro && orig.horaRetiro===horaRetiro;
+    //
+    // OJO: orig.fechaRetiro/horaRetiro pueden venir sin cargar en un alquiler viejo (de
+    // antes de que este campo existiera), aunque el formulario de edición los muestre
+    // bien (los completa con a.fin/'08:00' — ver editarAlq). Comparando el campo crudo
+    // contra lo que el formulario manda, CUALQUIER edición de un alquiler así — tocar
+    // cualquier cosa, no la fecha de retiro — daba "cambió" por error, resetAba el
+    // pendiente, Y si la fecha ya había vencido, el Dashboard lo volvía a marcar como
+    // "Confirmar retiro con el cliente" acto seguido, aunque el cliente ya estuviera
+    // confirmado y el equipo de vuelta. Eso es lo que le pasó al alquiler de Ramasotto
+    // (Mateo, 14/12/26: "ya o había confirmado a ese retiro"). Por eso acá se compara
+    // con el MISMO respaldo que usa el formulario, no con el campo pelado.
+    const origFechaRetiroEfectiva = orig && (orig.fechaRetiro || orig.fin);
+    const origHoraRetiroEfectiva = orig && (orig.horaRetiro || '08:00');
+    const retiroSigueIgual = orig && origFechaRetiroEfectiva===fechaRetiro && origHoraRetiroEfectiva===horaRetiro;
     const pickupPendienteFinal = (orig && orig.pickupPendiente && retiroSigueIgual) ? true : (orig ? false : undefined);
     const pickupPendienteDesdeFinal = (orig && orig.pickupPendiente && retiroSigueIgual) ? orig.pickupPendienteDesde : (orig ? null : undefined);
 
@@ -22612,6 +22625,14 @@ async function marcarEquipoRetiradoFisico(id){
   if(!fecha) return;
   a.pickupPendiente=false;
   a.pickupPendientePor=null;   // el pendiente se cerro: ya no hay quien lo aviso
+  // Si todavía estaba esperando que alguien de oficina llamara al cliente para
+  // confirmar el retiro (retiroAConfirmar), el equipo ya volvió por otro camino —
+  // no hay nada más que confirmar. Sin esto, el cartel de "Confirmar retiro con
+  // el cliente" se quedaba pegado en el Dashboard para siempre, aunque el equipo
+  // ya estuviera de vuelta (Mateo, 14/12/26: "ese alquiler ya lo confirmé y ya
+  // volvió al taller" — y seguía apareciendo igual).
+  a.retiroAConfirmar=false;
+  a.retiroAConfirmarDesde=null;
   a.retiroFisicoFecha=fecha;
   // La hora del reloj solo tiene sentido si volvió hoy. Para un día pasado no la sabemos
   // y es preferible no mostrar nada antes que inventar un horario.
