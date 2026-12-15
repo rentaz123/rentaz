@@ -15875,9 +15875,9 @@ async function enviarMailClienteAutomatico(btnEl){
           <div><b>Sale:</b> hoy, ${horaReal} hs</div>
         </div>
         ${fotos.length?`<div style="font-size:13px;font-weight:700;color:#57534e;margin-bottom:8px">Así sale el equipo (checklist de salida):</div><div style="margin-bottom:10px">${fotosHtml}</div>`:''}
-        ${pdfFlotaAdjunto?`<div style="background:#eef6ea;border:1px dashed #3da820;border-radius:8px;padding:10px 14px;font-size:12.5px;color:#2e8018;margin:0 0 18px">📎 Además, te dejamos adjunto un archivo con la disponibilidad de flota actual, por si te sirve para algún otro trabajo.</div>`:''}
         <div style="font-size:13px;font-weight:700;color:#57534e;margin-bottom:4px">Revisión antes de salir:</div>
         <div style="margin-bottom:18px">${checklistHtml}</div>
+        ${pdfFlotaAdjunto?`<div style="background:#eef6ea;border:1px dashed #3da820;border-radius:8px;padding:10px 14px;font-size:12.5px;color:#2e8018;margin:0 0 18px">📎 Además, te dejamos adjunto un archivo con la disponibilidad de flota actual, por si te sirve para algún otro trabajo.</div>`:''}
         <div style="text-align:center;font-size:15px;font-weight:700;color:#3da820;margin:22px 0 4px;padding-top:18px;border-top:1px solid #eee">Estamos para acompañarte en todos tus trabajos.</div>
         <div style="text-align:center;font-size:12.5px;color:#666;margin-top:16px">— ${firmaNombre}<br><span style="font-size:10.5px;color:#999">Taller · Rentaz S.A.</span></div>
       </div>
