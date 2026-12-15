@@ -1048,7 +1048,9 @@ if ('serviceWorker' in navigator) {
       <!-- Falta mandar fotos y mail al cliente: el equipo ya salió y el checklist está
            completo, pero no hay un envío REAL registrado en MAILS_ENVIADOS (no alcanza con
            que taller diga "lo mandé" — ver enviarMailClienteAutomatico/registrarMailEnviado).
-           No lo ve taller: ya tiene el aviso en la propia pantalla del checklist. -->
+           Taller también lo ve (Mateo, 15/12/26: "quiero que quede expuesto y lo veamos
+           todos"): antes solo tenía el aviso de su propia pantalla del checklist, que
+           desaparecía apenas avanzaba sin que nadie más se enterara. -->
       <div class="dash-collapse" id="dc-mail-fotos-falta" style="border-color:var(--rojo)">
         <button class="dash-collapse-header" id="dch-mail-fotos-falta" onclick="toggleDashCollapse('mailFotosFalta')" style="color:var(--rojo)">
           <span class="dc-title">Falta mandar fotos y mail</span>
@@ -8526,7 +8528,11 @@ function renderDashboard(){
   // cuando el mail automático se mandó de verdad.
   // Solo desde FALTA_MAIL_DESDE_FECHA (ver más abajo, junto a REPORTES_DESDE_MES): el
   // historial de antes no cuenta — Mateo, 10/12/26: "esa info vieja no me sirve para nada".
-  const faltaMailFotos = ROL_ACTUAL==='taller' ? [] : ALQUILERES.filter(a=>{
+  // ANTES no lo veía taller (solo tenía el aviso de su propia pantalla, que se pierde en
+  // cuanto avanza del checklist). Mateo, 15/12/26, sobre la Genie 3246 de ese día: "quiero
+  // que quede expuesto y lo veamos todos... si no, no puedo discutir esto" — ahora lo ve
+  // taller también, para que quede a la vista de todos mientras siga sin mandarse.
+  const faltaMailFotos = ALQUILERES.filter(a=>{
     if(a.entregaPendiente) return false;
     if(!checklistSalidaListo(a.id)) return false;
     if(FALTA_MAIL_DESDE_FECHA && (a.entregaFisicaFecha||a.inicio||'') < FALTA_MAIL_DESDE_FECHA) return false;
@@ -11778,7 +11784,15 @@ function registrarMailEnviado(datos){
   MAILS_ENVIADOS.unshift({ id: Date.now(), fecha: Date.now(), ...datos });
   if(MAILS_ENVIADOS.length > 500) MAILS_ENVIADOS = MAILS_ENVIADOS.slice(0, 500);
   localStorage.setItem('rtz_mails_enviados', JSON.stringify(MAILS_ENVIADOS));
-  sincronizarFirebase();
+  // Mandamos a Supabase YA, sin el debounce de 400ms de sincronizarFirebase(): esto
+  // pasa una sola vez por envío (no es tipeo que haya que agrupar) y justo después
+  // taller suele cerrar la pestaña o guardar el celular — si el debounce no llega a
+  // disparar antes de eso, el mail quedó mandado de verdad (está en Gmail) pero el
+  // registro nunca sale del celular de taller y Mateo no lo ve ni en Reportes ni en
+  // el cartel de "Falta mandar fotos y mail" (caso real, 15/12/26: Genie/Soltermann).
+  registrarPuntoUndo();
+  clearTimeout(sbSyncTimer);
+  guardarCambiosEnSupabase();
 }
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -15846,10 +15860,10 @@ async function enviarMailClienteAutomatico(btnEl){
   const mailHtml = `<!DOCTYPE html><html><head><meta charset="UTF-8"></head>
   <body style="margin:0;padding:0;background:#efece6;font-family:Arial,sans-serif;">
     <div style="max-width:600px;margin:0 auto;background:#fff;border-radius:10px;overflow:hidden;">
-      <div style="padding:22px;background:#000;text-align:center;"><img src="${logoSrc}" height="150" style="display:block;margin:0 auto;border:0;outline:none"></div>
-      <div style="background:linear-gradient(135deg,#2e3f52,#1a2b3c);padding:30px 20px;text-align:center;color:#fff;">
-        <div style="font-size:50px;line-height:1">🚛</div>
-        <div style="font-size:21px;font-weight:700;margin-top:10px;letter-spacing:.4px">TU MÁQUINA ESTÁ EN CAMINO</div>
+      <div style="padding:12px;background:#000;text-align:center;"><img src="${logoSrc}" height="70" style="display:block;margin:0 auto;border:0;outline:none"></div>
+      <div style="background:#3da820;padding:14px 20px;text-align:center;color:#fff;">
+        <div style="font-size:30px;line-height:1">🚛</div>
+        <div style="font-size:17px;font-weight:700;margin-top:6px;letter-spacing:.4px">TU MÁQUINA ESTÁ EN CAMINO</div>
       </div>
       <div style="padding:26px 28px 10px;">
         <p style="font-size:14px;margin:0">Hola <b>${cl.nombre}</b>,</p>
@@ -15860,10 +15874,10 @@ async function enviarMailClienteAutomatico(btnEl){
           <div><b>Destino:</b> ${a.localidad||'—'}</div>
           <div><b>Sale:</b> hoy, ${horaReal} hs</div>
         </div>
-        ${fotos.length?`<div style="font-size:13px;font-weight:700;color:#57534e;margin-bottom:8px">Así sale el equipo (checklist de salida):</div><div style="margin-bottom:18px">${fotosHtml}</div>`:''}
+        ${fotos.length?`<div style="font-size:13px;font-weight:700;color:#57534e;margin-bottom:8px">Así sale el equipo (checklist de salida):</div><div style="margin-bottom:10px">${fotosHtml}</div>`:''}
+        ${pdfFlotaAdjunto?`<div style="background:#eef6ea;border:1px dashed #3da820;border-radius:8px;padding:10px 14px;font-size:12.5px;color:#2e8018;margin:0 0 18px">📎 Además, te dejamos adjunto un archivo con la disponibilidad de flota actual, por si te sirve para algún otro trabajo.</div>`:''}
         <div style="font-size:13px;font-weight:700;color:#57534e;margin-bottom:4px">Revisión antes de salir:</div>
         <div style="margin-bottom:18px">${checklistHtml}</div>
-        ${pdfFlotaAdjunto?`<div style="background:#eef6ea;border:1px dashed #3da820;border-radius:8px;padding:10px 14px;font-size:12.5px;color:#2e8018;margin:6px 0 4px">📎 Te dejamos adjunta nuestra disponibilidad de flota actual, por si te sirve para algún otro trabajo.</div>`:''}
         <div style="text-align:center;font-size:15px;font-weight:700;color:#3da820;margin:22px 0 4px;padding-top:18px;border-top:1px solid #eee">Estamos para acompañarte en todos tus trabajos.</div>
         <div style="text-align:center;font-size:12.5px;color:#666;margin-top:16px">— ${firmaNombre}<br><span style="font-size:10.5px;color:#999">Taller · Rentaz S.A.</span></div>
       </div>
@@ -15929,11 +15943,11 @@ function demoMailSalidaCliente(){
     *{box-sizing:border-box;}
     body{font-family:Arial,sans-serif;background:#efece6;margin:0;padding:28px 0;}
     .mail{max-width:600px;margin:0 auto;background:#fff;border-radius:10px;overflow:hidden;box-shadow:0 2px 14px rgba(0,0,0,.12);}
-    .hdr-top{padding:22px;background:#000;text-align:center;}
-    .hdr-top img{height:150px;display:block;margin:0 auto;border:0}
-    .truck-banner{background:linear-gradient(135deg,#2e3f52,#1a2b3c);padding:30px 20px;text-align:center;color:#fff;}
-    .truck-emoji{font-size:50px;line-height:1}
-    .truck-titulo{font-size:21px;font-weight:700;margin-top:10px;letter-spacing:.4px}
+    .hdr-top{padding:12px;background:#000;text-align:center;}
+    .hdr-top img{height:70px;display:block;margin:0 auto;border:0}
+    .truck-banner{background:#3da820;padding:14px 20px;text-align:center;color:#fff;}
+    .truck-emoji{font-size:30px;line-height:1}
+    .truck-titulo{font-size:17px;font-weight:700;margin-top:6px;letter-spacing:.4px}
     .cuerpo{padding:26px 28px 10px;}
     .datos{background:#f7f6f3;border-radius:8px;padding:14px 18px;margin:16px 0 20px;font-size:13.5px;line-height:1.9;color:#333}
     .datos b{color:#111}
@@ -15967,7 +15981,7 @@ function demoMailSalidaCliente(){
           <div class="foto-ph">Foto<br>costado izq.</div>
           <div class="foto-ph">Foto<br>costado der.</div>
         </div>
-        <div class="adjunto">📎 Adjunto: Equipos disponibles — Rentaz S.A. (PDF)</div>
+        <div class="adjunto">📎 Además, te dejamos adjunto un archivo con la disponibilidad de flota actual, por si te sirve para algún otro trabajo.</div>
         <div class="tagline">Estamos para acompañarte en todos tus trabajos.</div>
       </div>
       <div class="footer">Rentaz S.A. · Conscripto Zurbriggen 785, Rafaela, Santa Fe · Tel: 3492-693524</div>
