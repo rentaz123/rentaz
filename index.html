@@ -1125,6 +1125,20 @@ if ('serviceWorker' in navigator) {
         <div class="dash-collapse-body" id="dash-mantvence-container" style="display:none"></div>
       </div>
 
+      <!-- SERVICE POR HORAS. Cada equipo puede tener cargado "a las cuántas horas toca el
+           próximo service" (se carga en su hoja, "+ Cargar un service" → "Próximo — a las
+           horas"). Avisa unas horas antes y queda en rojo, fijo, al llegar o pasarse — lo
+           ve taller también: son ellos los que cargan las horas y hacen el service.
+           Mateo, 15/12/26. Ver renderServicioPorHoras. -->
+      <div class="dash-collapse" id="dc-service-horas" style="border-color:#e5a83b;display:none">
+        <button class="dash-collapse-header" id="dch-service-horas" onclick="toggleDashCollapse('serviceHoras')" style="color:#b57d10">
+          <span class="dc-title">Service por horas</span>
+          <span class="dc-badge" id="dc-badge-service-horas" style="background:#e5a83b;color:#fff"></span>
+          <span class="dc-arrow">▾</span>
+        </button>
+        <div class="dash-collapse-body" id="dash-service-horas-container" style="display:none"></div>
+      </div>
+
       <!-- HORÓMETROS SIN ACTUALIZAR. Máquinas que volvieron al depósito y nadie cargó
            las horas. Lo ve taller también: son ellos los que están al lado de la
            máquina y los que pueden resolverlo en 10 segundos. Ver renderHorasPendientes. -->
@@ -4896,6 +4910,36 @@ function renderMantenimientoAVencer(){
       </div>`;
     }).join('');
 }
+
+// ── Service por horas, vencido o por vencer ───────────────────────────────
+// Lo ve taller también: son ellos los que cargan el horómetro y hacen el service.
+function renderServicioPorHoras(){
+  const caja = document.getElementById('dc-service-horas');
+  if(!caja) return;
+  const lista = equiposConServicePorHoras().sort((a,b)=>a.st.faltan-b.st.faltan);
+  badgeDash('dc-badge-service-horas', lista.length);
+  caja.style.display = lista.length ? 'block' : 'none';
+  if(!lista.length) return;
+  document.getElementById('dash-service-horas-container').innerHTML =
+    `<p style="font-size:.8rem;color:var(--txt2);margin:0 0 .6rem;line-height:1.5">
+       Cada máquina tiene su propio service cargado en su hoja ("+ Cargar un service" →
+       "Próximo — a las horas"). Avisa ${MARGEN_AVISO_SERVICE_HORAS} hs antes y queda en
+       rojo, fijo, al llegar o pasarse.
+     </p>` +
+    lista.map(({eq,st})=>{
+      const col = st.vencido ? 'var(--rojo)' : '#e5a83b';
+      const txt = st.vencido
+        ? `Pasó las ${st.proxHoras} hs — marca ${st.horasAhora} hs (${Math.abs(st.faltan)} hs de más)`
+        : `Faltan ${st.faltan} hs para las ${st.proxHoras} hs — marca ${st.horasAhora} hs`;
+      return `<div style="display:flex;gap:9px;align-items:center;padding:.55rem .7rem;border:1px solid var(--border);border-left:3px solid ${col};border-radius:8px;margin-bottom:.35rem;background:var(--bg2)">
+        <div style="flex:1;min-width:0">
+          <div style="font-weight:700;font-size:.88rem;overflow-wrap:anywhere">${eq.nombre}</div>
+          <div style="font-size:.76rem;color:${st.vencido?'var(--rojo)':'var(--txt2)'};font-weight:${st.vencido?'700':'400'}">${txt}</div>
+        </div>
+        <button onclick="verHistorialMaquina(${eq.id})" class="btn-nuevo" style="padding:5px 11px;font-size:.74rem;flex-shrink:0">Cargar service</button>
+      </div>`;
+    }).join('');
+}
 function abrirHojaMantenimiento(eqId){ abrirFichaEq(eqId, 'mant'); }
 
 // ── Horómetros sin actualizar ─────────────────────────────────────────────
@@ -7583,6 +7627,36 @@ function equiposConMantenimientoAVencer(){
   });
 }
 
+// ── SERVICE POR HORAS ─────────────────────────────────────────────────────
+// Cada máquina puede traer su propio intervalo de service recomendado (un 0km
+// suele pedir el primero a las 100hs; otra, cada 250hs). Se carga por máquina en
+// su hoja ("+ Cargar un service" → "Próximo — a las horas", el mismo campo
+// proxHoras que ya existía para mostrarlo ahí) — no hace falta ningún campo
+// nuevo, solo mirarlo desde el Dashboard. Mateo, 15/12/26: "quiero el espacio
+// para cargarle su alerta en base a las horas que requiera cada uno".
+const MARGEN_AVISO_SERVICE_HORAS = 5;   // avisa esta cantidad de horas antes
+function proxServiceHorasDe(eqId){
+  const servicios = (EQ_SERVICIOS||[]).filter(s=>s.equipoId===eqId && s.proxHoras!=null && String(s.proxHoras).trim()!=='')
+    .sort((a,b)=>String(b.fecha||'').localeCompare(String(a.fecha||'')));
+  if(!servicios.length) return null;
+  const n = Number(servicios[0].proxHoras);
+  return isNaN(n) ? null : n;
+}
+function estadoServicePorHoras(eq){
+  const proxHoras = proxServiceHorasDe(eq.id);
+  if(proxHoras==null) return null;
+  const horasAhora = horasDeEquipo(eq.id);
+  if(horasAhora==null) return null;
+  const faltan = proxHoras - horasAhora;
+  if(faltan > MARGEN_AVISO_SERVICE_HORAS) return null;   // todavía falta demasiado: ni aviso
+  return {proxHoras, horasAhora, faltan, vencido: faltan<=0};
+}
+function equiposConServicePorHoras(){
+  return equiposActivos()
+    .map(eq=>({eq, st:estadoServicePorHoras(eq)}))
+    .filter(x=>x.st);
+}
+
 const CHECKLIST_ITEMS = [
   {key:'ladoDer', label:'Lado derecho exterior'},
   {key:'ladoIzq', label:'Lado izquierdo exterior'},
@@ -8654,6 +8728,7 @@ function renderDashboard(){
   renderRevisionTrimestral();
   renderMaquinasLibresConAlquiler();
   renderMantenimientoAVencer();
+  renderServicioPorHoras();
   renderHorasPendientes();
   renderSeguimientoCotiz();
 
@@ -8901,7 +8976,8 @@ const ALERTAS_INICIO = [
   {key:'problemas',    id:'problemas',     label:'con problemas',            color:'var(--rojo)'},
   {key:'cobropend',    id:'cobropend',     label:'falta definir qué se cobra', color:'#b3791f'},
   {key:'horaspend',    id:'horaspend',     label:'sin horómetro',            color:'#b3791f'},
-  {key:'mantvence',    id:'mantvence',     label:'mantenimiento por vencer', color:'#e5a83b'}
+  {key:'mantvence',    id:'mantvence',     label:'mantenimiento por vencer', color:'#e5a83b'},
+  {key:'serviceHoras', id:'service-horas', label:'service por horas',        color:'#e5a83b'}
 ];
 function renderTiraAlertas(){
   const caja = document.getElementById('dash-alertas');
@@ -8955,7 +9031,7 @@ function irAlPanelDeInicio(key, id){
 }
 
 // ── Ventanas rebatibles del dashboard ──────────────────────────
-const dashCollapseIds={revtrim:'revtrim',libreocupada:'libreocupada',mantvence:'mantvence',horaspend:'horaspend',paraEntregar:'para-entregar',paraRetirar:'para-retirar',vuelvenHoy:'vuelven-hoy',liberaSemana:'libera-semana',problemas:'problemas',solEspera:'sol-espera',solicitudes:'solicitudes',cobropend:'cobropend',fechasrotas:'fechasrotas',segcotiz:'segcotiz',presuptaller:'presuptaller',contratosListos:'contratos-listos',alqHoy:'alq-hoy',alqSemana:'alq-semana',cargadoHoy:'cargado-hoy',vencHoy:'venc-hoy',vencSemana:'venc-semana',vencOtros:'venc-otros',impVencHoy:'imp-venc-hoy',impPagados:'imp-pagados',ppPendientes:'pp-pendientes',ppPagados:'pp-pagados',ppEnviados:'pp-enviados',miAgenda:'mi-agenda',confirmarRetiro:'confirmar-retiro'};
+const dashCollapseIds={revtrim:'revtrim',libreocupada:'libreocupada',mantvence:'mantvence',horaspend:'horaspend',paraEntregar:'para-entregar',paraRetirar:'para-retirar',vuelvenHoy:'vuelven-hoy',liberaSemana:'libera-semana',problemas:'problemas',solEspera:'sol-espera',solicitudes:'solicitudes',cobropend:'cobropend',fechasrotas:'fechasrotas',segcotiz:'segcotiz',presuptaller:'presuptaller',contratosListos:'contratos-listos',alqHoy:'alq-hoy',alqSemana:'alq-semana',cargadoHoy:'cargado-hoy',vencHoy:'venc-hoy',vencSemana:'venc-semana',vencOtros:'venc-otros',impVencHoy:'imp-venc-hoy',impPagados:'imp-pagados',ppPendientes:'pp-pendientes',ppPagados:'pp-pagados',ppEnviados:'pp-enviados',miAgenda:'mi-agenda',confirmarRetiro:'confirmar-retiro',serviceHoras:'service-horas'};
 // ── TODAS LAS VENTANAS DEL INICIO ARRANCAN CERRADAS ───────────────────────
 // Antes seis arrancaban abiertas (horómetros, mantenimiento, cobro pendiente, fechas
 // rotas, máquinas trabadas, solicitudes). Entrar a la app era caer sobre dos o tres
@@ -8968,7 +9044,7 @@ const dashCollapseIds={revtrim:'revtrim',libreocupada:'libreocupada',mantvence:'
 //
 // La excepción sigue siendo "Vencidos y vence hoy" de Impuestos y Servicios, que no
 // está en el Inicio: vive en su propia pantalla y ahí sí conviene verlo abierto.
-let dashCollapseOpen={revtrim:false,libreocupada:false,mantvence:false,horaspend:false,paraEntregar:false,paraRetirar:false,vuelvenHoy:false,liberaSemana:false,problemas:false,solEspera:false,solicitudes:false,cobropend:false,fechasrotas:false,segcotiz:false,presuptaller:false,contratosListos:false,alqHoy:false,alqSemana:false,cargadoHoy:false,vencHoy:false,vencSemana:false,vencOtros:false,impVencHoy:true,impPagados:false,ppPendientes:false,ppPagados:false,ppEnviados:false,miAgenda:false,confirmarRetiro:false};
+let dashCollapseOpen={revtrim:false,libreocupada:false,mantvence:false,serviceHoras:false,horaspend:false,paraEntregar:false,paraRetirar:false,vuelvenHoy:false,liberaSemana:false,problemas:false,solEspera:false,solicitudes:false,cobropend:false,fechasrotas:false,segcotiz:false,presuptaller:false,contratosListos:false,alqHoy:false,alqSemana:false,cargadoHoy:false,vencHoy:false,vencSemana:false,vencOtros:false,impVencHoy:true,impPagados:false,ppPendientes:false,ppPagados:false,ppEnviados:false,miAgenda:false,confirmarRetiro:false};
 function applyDashCollapseState(key){
   const id=dashCollapseIds[key];
   const header=document.getElementById('dch-'+id);
@@ -8984,7 +9060,7 @@ function applyDashCollapseState(key){
 // OJO: solo los del Inicio. Los de Impuestos y Pago a Proveedores viven en otras
 // pantallas y ahi conviene poder tener varios abiertos a la vez (por eso "impVencHoy"
 // arranca abierto a proposito).
-const ACORDEON_INICIO = ['libreocupada','cobropend','fechasrotas','mantvence','horaspend','paraEntregar','confirmarRetiro','paraRetirar','vuelvenHoy','liberaSemana','problemas',
+const ACORDEON_INICIO = ['libreocupada','cobropend','fechasrotas','mantvence','serviceHoras','horaspend','paraEntregar','confirmarRetiro','paraRetirar','vuelvenHoy','liberaSemana','problemas',
   'solEspera','solicitudes','segcotiz','presuptaller','contratosListos','mailFotosFalta','alqHoy','alqSemana','cargadoHoy','revtrim'];
 function toggleDashCollapse(key){
   dashCollapseOpen[key]=!dashCollapseOpen[key];
