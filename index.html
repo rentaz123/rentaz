@@ -1263,7 +1263,7 @@ if ('serviceWorker' in navigator) {
     <div id="modal-pago" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:200;align-items:center;justify-content:center;">
       <div style="background:var(--bg2);border:1px solid var(--border2);border-radius:14px;padding:1.5rem;width:360px;max-width:92vw;">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:1rem">
-          <div style="font-size:1rem;font-weight:700;color:var(--txt);">Nuevo vencimiento</div>
+          <div id="modal-pago-titulo" style="font-size:1rem;font-weight:700;color:var(--txt);">Nuevo vencimiento</div>
           <button onclick="cerrarModalPago()" title="Cerrar" style="background:none;border:none;color:var(--txt2);cursor:pointer;font-size:1.15rem;line-height:1;padding:0 2px;flex-shrink:0">✕</button>
         </div>
         <div style="margin-bottom:.7rem">
@@ -7629,32 +7629,52 @@ function equiposConMantenimientoAVencer(){
 
 // ── SERVICE POR HORAS ─────────────────────────────────────────────────────
 // Cada máquina puede traer su propio intervalo de service recomendado (un 0km
-// suele pedir el primero a las 100hs; otra, cada 250hs). Se carga por máquina en
-// su hoja ("+ Cargar un service" → "Próximo — a las horas", el mismo campo
-// proxHoras que ya existía para mostrarlo ahí) — no hace falta ningún campo
-// nuevo, solo mirarlo desde el Dashboard. Mateo, 15/12/26: "quiero el espacio
-// para cargarle su alerta en base a las horas que requiera cada uno".
+// suele pedir el primero a las 100hs; otra, cada 250hs). Se carga DIRECTO en la
+// máquina (eq.proxServiceHoras) desde un botón en su hoja, independiente de
+// cargar un service real — Mateo, 15/12/26: "no quiero que el próximo service lo
+// marques como un service que se hizo, sino que marques que a las 100hs hay que
+// hacer un service". Por eso NO sale de EQ_SERVICIOS (el historial de services ya
+// hechos): es un dato de la máquina en sí, que se puede cargar aunque todavía no
+// se le haya hecho ningún service (como este autoelevador 0km).
+// Al cargar un service real sí conviene poder actualizar este número en el mismo
+// paso (ver guardarServicioEq), pero no hace falta loguear nada para fijarlo la
+// primera vez.
 const MARGEN_AVISO_SERVICE_HORAS = 5;   // avisa esta cantidad de horas antes
-function proxServiceHorasDe(eqId){
-  const servicios = (EQ_SERVICIOS||[]).filter(s=>s.equipoId===eqId && s.proxHoras!=null && String(s.proxHoras).trim()!=='')
-    .sort((a,b)=>String(b.fecha||'').localeCompare(String(a.fecha||'')));
-  if(!servicios.length) return null;
-  const n = Number(servicios[0].proxHoras);
-  return isNaN(n) ? null : n;
-}
 function estadoServicePorHoras(eq){
-  const proxHoras = proxServiceHorasDe(eq.id);
-  if(proxHoras==null) return null;
+  const proxHoras = (eq.proxServiceHoras!=null && String(eq.proxServiceHoras).trim()!=='') ? Number(eq.proxServiceHoras) : null;
+  if(proxHoras==null || isNaN(proxHoras)) return null;
   const horasAhora = horasDeEquipo(eq.id);
   if(horasAhora==null) return null;
   const faltan = proxHoras - horasAhora;
-  if(faltan > MARGEN_AVISO_SERVICE_HORAS) return null;   // todavía falta demasiado: ni aviso
   return {proxHoras, horasAhora, faltan, vencido: faltan<=0};
+}
+// Mismo cálculo, pero solo cuando ya hay que avisar (cerca o pasado) — lo que
+// alimenta el cartel del Dashboard. estadoServicePorHoras() sin filtrar se usa
+// para el "faltan X hs" que se muestra siempre en la ficha de la máquina.
+function estadoServicePorHorasUrgente(eq){
+  const st = estadoServicePorHoras(eq);
+  if(!st || st.faltan > MARGEN_AVISO_SERVICE_HORAS) return null;
+  return st;
 }
 function equiposConServicePorHoras(){
   return equiposActivos()
-    .map(eq=>({eq, st:estadoServicePorHoras(eq)}))
+    .map(eq=>({eq, st:estadoServicePorHorasUrgente(eq)}))
     .filter(x=>x.st);
+}
+// Cargar o corregir, DIRECTO en la máquina, a las cuántas horas toca el próximo
+// service — sin que eso implique que ya se le hizo uno. Para loguear un service
+// que SÍ se hizo, está "+ Cargar un service" en la hoja de la máquina (que de
+// paso puede actualizar este mismo número — ver guardarServicioEq).
+function editarProxServiceHoras(eqId){
+  const eq=EQUIPOS.find(e=>e.id===eqId); if(!eq) return;
+  const num = prompt(`¿A las cuántas horas toca el próximo service de "${eq.nombre}"?`, eq.proxServiceHoras||'');
+  if(num===null) return;
+  const n = num.trim()==='' ? null : Number(num);
+  if(num.trim()!=='' && isNaN(n)){ alert('Ingresá un número de horas.'); return; }
+  eq.proxServiceHoras = n;
+  guardar();
+  if(typeof renderHistorialMaquina==='function' && histMaqId===eqId) renderHistorialMaquina();
+  renderDashboard();
 }
 
 const CHECKLIST_ITEMS = [
@@ -8858,6 +8878,7 @@ function renderDashboard(){
           : `<label class="pago-btn" style="cursor:pointer">Adjuntar<input type="file" accept="image/*,application/pdf" style="display:none" onchange="setComprobantePago(${p.id}, this)"></label>`
         }
         <button class="pago-btn pagar" onclick="${p.pagado?`marcarPagado(${p.id})`:`abrirModalConfirmarPago(${p.id})`}">${p.pagado?'Reabrir':'✓ Pagar'}</button>
+        <button class="pago-btn" onclick="abrirModalPago(${p.id})">Editar</button>
         <button class="pago-btn del" onclick="eliminarPago(${p.id})">✕</button>
       </div>
     </div>`;
@@ -9076,20 +9097,34 @@ function toggleDashCollapse(key){
 }
 
 let pagoComprobanteTemp=null; // {url, tipo, nombre} mientras se arma el modal de nuevo vencimiento
-function abrirModalPago(){
+// id: si se pasa, abre para EDITAR ese vencimiento en vez de cargar uno nuevo —
+// mismo modal, precargado con sus datos. Mateo, 15/12/26: "quiero poder editar
+// los vencimientos, no solo eliminar" (antes la única forma de corregir un monto
+// o una fecha mal cargada era borrar el vencimiento entero y cargarlo de nuevo).
+let pagoEditandoId = null;
+function abrirModalPago(id){
+  pagoEditandoId = id || null;
+  const p = pagoEditandoId ? PAGOS.find(x=>x.id===pagoEditandoId) : null;
   const hoy=new Date(),yyyy=hoy.getFullYear(),mm=String(hoy.getMonth()+1).padStart(2,'0'),dd=String(hoy.getDate()).padStart(2,'0');
-  document.getElementById('pago-fecha').value=`${yyyy}-${mm}-${dd}`;
-  document.getElementById('pago-concepto').value='';
-  document.getElementById('pago-monto').value='';
-  document.getElementById('pago-categoria').value='impuesto';
+  document.getElementById('modal-pago-titulo').textContent = p ? 'Editar vencimiento' : 'Nuevo vencimiento';
+  document.getElementById('pago-fecha').value = p ? p.fecha : `${yyyy}-${mm}-${dd}`;
+  document.getElementById('pago-concepto').value = p ? p.concepto : '';
+  document.getElementById('pago-monto').value = p ? (p.monto||'') : '';
+  document.getElementById('pago-categoria').value = p ? p.categoria : 'impuesto';
   const propEl=document.getElementById('pago-propiedad');
-  if(propEl) propEl.value = FILTRO_PROPIEDAD!=='todas' ? FILTRO_PROPIEDAD : 'RENTAZ';
+  if(propEl) propEl.value = p ? (p.propiedad||'RENTAZ') : (FILTRO_PROPIEDAD!=='todas' ? FILTRO_PROPIEDAD : 'RENTAZ');
   document.getElementById('pago-comprobante-input').value='';
-  pagoComprobanteTemp=null;
-  document.getElementById('pago-comprobante-preview').style.display='none';
+  pagoComprobanteTemp = p ? (p.comprobante||null) : null;
+  if(pagoComprobanteTemp){
+    document.getElementById('pago-comprobante-thumb').innerHTML = pagoComprobanteTemp.tipo==='pdf' ? '' : `<img src="${pagoComprobanteTemp.url}" style="width:100%;height:100%;object-fit:cover">`;
+    document.getElementById('pago-comprobante-nombre').textContent = pagoComprobanteTemp.nombre||'Comprobante';
+    document.getElementById('pago-comprobante-preview').style.display='flex';
+  } else {
+    document.getElementById('pago-comprobante-preview').style.display='none';
+  }
   document.getElementById('modal-pago').style.display='flex';
 }
-function cerrarModalPago(){ document.getElementById('modal-pago').style.display='none'; }
+function cerrarModalPago(){ document.getElementById('modal-pago').style.display='none'; pagoEditandoId=null; }
 async function setComprobanteTemp(inputEl){
   const file=inputEl.files[0];
   if(!file) return;
@@ -9132,9 +9167,19 @@ function guardarPago(){
   const cat=document.getElementById('pago-categoria').value;
   const propEl=document.getElementById('pago-propiedad');
   const propiedad=(propEl && propEl.value)||'RENTAZ';
-  const nuevoPago={id:Date.now(),concepto,fecha,monto,categoria:cat,propiedad,pagado:false};
-  if(pagoComprobanteTemp) nuevoPago.comprobante=pagoComprobanteTemp;
-  PAGOS.push(nuevoPago);
+  if(pagoEditandoId){
+    // Editar: se corrigen los datos del vencimiento, sin tocar si ya estaba pagado
+    // (eso se maneja aparte, con "✓ Pagar"/"Reabrir") ni perder el comprobante si
+    // no se tocó nada del campo de adjuntar.
+    const p = PAGOS.find(x=>x.id===pagoEditandoId);
+    if(!p){ cerrarModalPago(); return; }
+    p.concepto=concepto; p.fecha=fecha; p.monto=monto; p.categoria=cat; p.propiedad=propiedad;
+    if(pagoComprobanteTemp) p.comprobante=pagoComprobanteTemp; else delete p.comprobante;
+  } else {
+    const nuevoPago={id:Date.now(),concepto,fecha,monto,categoria:cat,propiedad,pagado:false};
+    if(pagoComprobanteTemp) nuevoPago.comprobante=pagoComprobanteTemp;
+    PAGOS.push(nuevoPago);
+  }
   PAGOS.sort((a,b)=>a.fecha.localeCompare(b.fecha));
   guardarPagos(); cerrarModalPago(); renderDashboard();
 }
@@ -15104,9 +15149,12 @@ function renderHistorialMaquina(){
   const avisoMant = {vencida:' ⚠ vencida', porvencer:' ⚠ vence en '+stMant.dias+'d', sin:' ⚠ sin cargar', vigente:''}[stMant.estado];
   const ultimoServ = servicios.slice().sort((a,b)=>String(b.fecha||'').localeCompare(String(a.fecha||'')))[0];
   const gastoTotal = servicios.reduce((s,x)=>s+(Number(x.costo)||0),0);
-  // El próximo service sale del último registro que lo haya dejado anotado.
-  const proxDe = servicios.filter(s=>s.proxFecha||s.proxHoras)
+  // El próximo service por FECHA sale del último registro que lo haya dejado
+  // anotado. El próximo por HORAS es otra cosa — ver eq.proxServiceHoras más abajo:
+  // es un dato de la máquina, no algo que salga de haber logueado un service.
+  const proxDe = servicios.filter(s=>s.proxFecha)
     .sort((a,b)=>String(b.fecha||'').localeCompare(String(a.fecha||'')))[0];
+  const stHoras = estadoServicePorHoras(eq);
 
   const tarjeta=(etiqueta,valor,color)=>`<div style="background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:.7rem .9rem;flex:1;min-width:130px">
       <div style="font-size:.68rem;font-weight:700;color:var(--txt3);text-transform:uppercase;letter-spacing:.05em">${etiqueta}</div>
@@ -15142,11 +15190,34 @@ function renderHistorialMaquina(){
       ${veCostos?tarjeta('Gastado en total', fmt(gastoTotal)):''}
     </div>`;
 
-  if(proxDe && (proxDe.proxFecha||proxDe.proxHoras)){
-    const venceHoy = proxDe.proxFecha && proxDe.proxFecha<=hoyISO();
-    h+=`<div style="background:${venceHoy?'rgba(201,106,94,.12)':'var(--bg3)'};border-left:3px solid ${venceHoy?'var(--rojo)':'var(--border2)'};border-radius:0 8px 8px 0;padding:.6rem .8rem;margin-bottom:1rem;font-size:.84rem">
-      <b>Próximo service:</b> ${proxDe.proxFecha?fmtF(proxDe.proxFecha):''}${proxDe.proxFecha&&proxDe.proxHoras?' · ':''}${proxDe.proxHoras?'a las '+proxDe.proxHoras+' hs':''}
+  if(proxDe && proxDe.proxFecha){
+    const venceHoy = proxDe.proxFecha<=hoyISO();
+    h+=`<div style="background:${venceHoy?'rgba(201,106,94,.12)':'var(--bg3)'};border-left:3px solid ${venceHoy?'var(--rojo)':'var(--border2)'};border-radius:0 8px 8px 0;padding:.6rem .8rem;margin-bottom:.5rem;font-size:.84rem">
+      <b>Próximo service (fecha):</b> ${fmtF(proxDe.proxFecha)}
       ${venceHoy?' <span style="color:var(--rojo);font-weight:700">— ya pasó la fecha</span>':''}
+    </div>`;
+  }
+
+  // Próximo service por HORAS: dato de la máquina (eq.proxServiceHoras), se puede
+  // cargar desde cero sin haber logueado ningún service todavía (0km, por ejemplo).
+  // Muestra siempre cuánto falta, no solo cuando está por vencer — eso es lo urgente
+  // que además dispara el cartel del Dashboard (ver renderServicioPorHoras).
+  {
+    const col = !stHoras ? 'var(--border2)' : (stHoras.vencido ? 'var(--rojo)' : (stHoras.faltan<=MARGEN_AVISO_SERVICE_HORAS ? '#e5a83b' : 'var(--border2)'));
+    const bg = !stHoras ? 'var(--bg3)' : (stHoras.vencido ? 'rgba(201,106,94,.12)' : 'var(--bg3)');
+    let txt;
+    if(!eq.proxServiceHoras){
+      txt = '<span style="color:var(--txt3)">Sin horas de service cargadas</span>';
+    } else if(!stHoras){
+      txt = `A las ${eq.proxServiceHoras} hs <span style="color:var(--txt3)">(falta cargar el horómetro para saber cuánto falta)</span>`;
+    } else if(stHoras.vencido){
+      txt = `<span style="color:var(--rojo);font-weight:700">Pasó las ${stHoras.proxHoras} hs</span> — marca ${stHoras.horasAhora} hs (${Math.abs(stHoras.faltan)} hs de más)`;
+    } else {
+      txt = `Faltan <b>${stHoras.faltan} hs</b> para las ${stHoras.proxHoras} hs — marca ${stHoras.horasAhora} hs`;
+    }
+    h+=`<div style="background:${bg};border-left:3px solid ${col};border-radius:0 8px 8px 0;padding:.6rem .8rem;margin-bottom:1rem;font-size:.84rem;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+      <span><b>Próximo service (horas):</b> ${txt}</span>
+      <a href="javascript:void(0)" onclick="editarProxServiceHoras(${eq.id})" style="color:var(--txt2);text-decoration:underline;font-size:.78rem;white-space:nowrap">${eq.proxServiceHoras?'editar':'cargar'}</a>
     </div>`;
   }
 
@@ -15222,8 +15293,19 @@ function guardarServicioEq(pfx){
     creadoEn:Date.now()
   });
   marcarAccionUndo(`Cargar ${tipo} de ${(EQUIPOS.find(e=>e.id===eqId)||{}).nombre||'un equipo'}`, 'equipos');
+  // Si al cargar ESTE service también se dice a las cuántas horas toca el próximo,
+  // se actualiza de una el dato de la máquina (eq.proxServiceHoras) — no hace falta
+  // ir aparte a "cargar/editar" después de hacer un service real.
+  const proxHorasVal = val('prox-horas');
+  if(proxHorasVal){
+    const eq = EQUIPOS.find(e=>e.id===eqId);
+    const n = Number(proxHorasVal);
+    if(eq && !isNaN(n)) eq.proxServiceHoras = n;
+  }
   guardarEqServicios();
+  guardar();
   renderHistorialMaquina();
+  renderDashboard();
 }
 async function eliminarServicioEq(id){
   if(!(await confirmSiNo('¿Eliminar este registro de servicio?',{si:'Eliminar',no:'Cancelar'})))return;
