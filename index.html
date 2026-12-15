@@ -9058,7 +9058,7 @@ function irAlPanelDeInicio(key, id){
 }
 
 // ── Ventanas rebatibles del dashboard ──────────────────────────
-const dashCollapseIds={revtrim:'revtrim',libreocupada:'libreocupada',mantvence:'mantvence',horaspend:'horaspend',paraEntregar:'para-entregar',paraRetirar:'para-retirar',vuelvenHoy:'vuelven-hoy',liberaSemana:'libera-semana',problemas:'problemas',solEspera:'sol-espera',solicitudes:'solicitudes',cobropend:'cobropend',fechasrotas:'fechasrotas',segcotiz:'segcotiz',presuptaller:'presuptaller',contratosListos:'contratos-listos',alqHoy:'alq-hoy',alqSemana:'alq-semana',cargadoHoy:'cargado-hoy',vencHoy:'venc-hoy',vencSemana:'venc-semana',vencOtros:'venc-otros',impVencHoy:'imp-venc-hoy',impPagados:'imp-pagados',ppPendientes:'pp-pendientes',ppPagados:'pp-pagados',ppEnviados:'pp-enviados',miAgenda:'mi-agenda',confirmarRetiro:'confirmar-retiro',serviceHoras:'service-horas'};
+const dashCollapseIds={revtrim:'revtrim',libreocupada:'libreocupada',mantvence:'mantvence',horaspend:'horaspend',paraEntregar:'para-entregar',paraRetirar:'para-retirar',vuelvenHoy:'vuelven-hoy',liberaSemana:'libera-semana',problemas:'problemas',solEspera:'sol-espera',solicitudes:'solicitudes',cobropend:'cobropend',fechasrotas:'fechasrotas',segcotiz:'segcotiz',presuptaller:'presuptaller',contratosListos:'contratos-listos',alqHoy:'alq-hoy',alqSemana:'alq-semana',cargadoHoy:'cargado-hoy',vencHoy:'venc-hoy',vencSemana:'venc-semana',vencOtros:'venc-otros',impVencHoy:'imp-venc-hoy',impPagados:'imp-pagados',ppPendientes:'pp-pendientes',ppPagados:'pp-pagados',ppEnviados:'pp-enviados',miAgenda:'mi-agenda',confirmarRetiro:'confirmar-retiro',serviceHoras:'service-horas',mailFotosFalta:'mail-fotos-falta'};
 // ── TODAS LAS VENTANAS DEL INICIO ARRANCAN CERRADAS ───────────────────────
 // Antes seis arrancaban abiertas (horómetros, mantenimiento, cobro pendiente, fechas
 // rotas, máquinas trabadas, solicitudes). Entrar a la app era caer sobre dos o tres
@@ -9071,7 +9071,7 @@ const dashCollapseIds={revtrim:'revtrim',libreocupada:'libreocupada',mantvence:'
 //
 // La excepción sigue siendo "Vencidos y vence hoy" de Impuestos y Servicios, que no
 // está en el Inicio: vive en su propia pantalla y ahí sí conviene verlo abierto.
-let dashCollapseOpen={revtrim:false,libreocupada:false,mantvence:false,serviceHoras:false,horaspend:false,paraEntregar:false,paraRetirar:false,vuelvenHoy:false,liberaSemana:false,problemas:false,solEspera:false,solicitudes:false,cobropend:false,fechasrotas:false,segcotiz:false,presuptaller:false,contratosListos:false,alqHoy:false,alqSemana:false,cargadoHoy:false,vencHoy:false,vencSemana:false,vencOtros:false,impVencHoy:true,impPagados:false,ppPendientes:false,ppPagados:false,ppEnviados:false,miAgenda:false,confirmarRetiro:false};
+let dashCollapseOpen={revtrim:false,libreocupada:false,mantvence:false,serviceHoras:false,horaspend:false,paraEntregar:false,paraRetirar:false,vuelvenHoy:false,liberaSemana:false,problemas:false,solEspera:false,solicitudes:false,cobropend:false,fechasrotas:false,segcotiz:false,presuptaller:false,contratosListos:false,alqHoy:false,alqSemana:false,cargadoHoy:false,vencHoy:false,vencSemana:false,vencOtros:false,impVencHoy:true,impPagados:false,ppPendientes:false,ppPagados:false,ppEnviados:false,miAgenda:false,confirmarRetiro:false,mailFotosFalta:false};
 function applyDashCollapseState(key){
   const id=dashCollapseIds[key];
   const header=document.getElementById('dch-'+id);
