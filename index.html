@@ -8530,12 +8530,23 @@ function renderDashboard(){
       const linea = cargaAnticipada
         ? `${a.cliente} · <b style="color:var(--azul)">Cargar ${fmtD2(a.salidaDeposito)} ${a.horaSalidaDeposito||''}</b> · el alquiler arranca ${fmtD2(a.inicio)} ${a.horaEntrega||''}`
         : `${a.cliente} · Entrega ${fmtD2(a.inicio)} ${a.horaEntrega||''}`;
-      return `<div class="pago-item" style="border-color:var(--azul)33;background:var(--azul)08;cursor:pointer;margin-bottom:.5rem" onclick="verDetalleAlq(${a.id})">
+      // Mateo, 16/12/26: mismo "visto" que en "Para retirar" — a taller le da un botón
+      // chico para avisar que se enteró; a oficina le muestra si ya lo vieron o no.
+      const vistoInfoEnt = a.entregaVistoPor
+        ? `<div style="font-size:.74rem;color:var(--verde);margin-top:3px">✓ Visto por ${a.entregaVistoPor}${a.entregaVistoFecha?' · '+new Date(a.entregaVistoFecha).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'}):''}</div>`
+        : (ROL_ACTUAL==='taller' ? '' : `<div style="font-size:.74rem;color:var(--rojo);margin-top:3px">Todavía no lo vieron en taller</div>`);
+      const botonVistoEnt = (ROL_ACTUAL==='taller' && !a.entregaVistoPor)
+        ? `<button onclick="event.stopPropagation();marcarEntregaVisto(${a.id})" style="padding:6px 10px;font-size:.75rem;border-radius:8px;border:1.5px solid var(--border2);background:none;color:var(--txt2);font-weight:600;cursor:pointer;white-space:nowrap">Visto</button>`
+        : '';
+      return `<div class="pago-item" style="border-color:var(--azul)33;background:var(--azul)08;cursor:pointer;margin-bottom:.5rem;flex-wrap:wrap" onclick="verDetalleAlq(${a.id})">
         <div style="width:11px;height:11px;border-radius:50%;background:var(--azul);flex-shrink:0"></div>
         <div class="pago-info">
           <div class="pago-concepto" style="font-size:1rem">${a.equipoNombre}</div>
           <div class="pago-meta" style="font-size:.85rem;margin-top:3px">${linea}</div>
+          ${vistoInfoEnt}
         </div>
+        <div style="display:flex;align-items:center;gap:6px">
+        ${botonVistoEnt}
         ${/* Sin checklist, taller va al checklist. Oficina (Mateo/Walter) antes veía
               "Esperando a taller" y nada más: si taller se olvidaba o no estaba, el equipo
               quedaba figurando en el depósito estando en la obra y nadie podía destrabarlo.
@@ -8550,6 +8561,7 @@ function renderDashboard(){
                  <button id="btn-salida-${a.id}" onclick="event.stopPropagation();marcarEquipoEntregado(${a.id})" class="btn-lim" style="padding:6px 10px;font-size:.75rem;white-space:nowrap">${cargaAnticipada?'Lo cargué':'Marcar salida'}</button>
                </span>`
         }
+        </div>
       </div>`;
     }).join('')
     : '';
@@ -8658,7 +8670,7 @@ function renderDashboard(){
           ? `<div style="font-size:.74rem;color:var(--verde);margin-top:3px">✓ Visto por ${a.retiroVistoPor}${a.retiroVistoFecha?' · '+new Date(a.retiroVistoFecha).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'}):''}</div>`
           : (ROL_ACTUAL==='taller' ? '' : `<div style="font-size:.74rem;color:var(--rojo);margin-top:3px">Todavía no lo vieron en taller</div>`);
         const botonVisto = (ROL_ACTUAL==='taller' && !a.retiroVistoPor)
-          ? `<button onclick="event.stopPropagation();marcarRetiroVisto(${a.id})" class="btn-lim" style="padding:6px 10px;font-size:.75rem">Visto</button>`
+          ? `<button onclick="event.stopPropagation();marcarRetiroVisto(${a.id})" style="padding:6px 10px;font-size:.75rem;border-radius:8px;border:1.5px solid var(--border2);background:none;color:var(--txt2);font-weight:600;cursor:pointer;white-space:nowrap">Visto</button>`
           : '';
         return `<div class="pago-item" style="border-color:var(--rojo)33;background:var(--rojo)08;cursor:pointer;margin-bottom:.5rem;flex-wrap:wrap" onclick="verDetalleAlq(${a.id})">
         <div style="width:11px;height:11px;border-radius:50%;background:var(--rojo);flex-shrink:0"></div>
@@ -23071,9 +23083,23 @@ async function marcarEquipoEntregado(id){
 
 // El marcado en sí, ya confirmado. Está aparte para poder encadenarlo desde el guardado
 // del checklist de salida sin volver a preguntar lo mismo dos veces.
+// Mateo, 16/12/26: mismo "visto" que en retiro, pero para la entrega — "quiero cargar el
+// alquiler desde donde esté y quedarme tranquilo de que taller lo vio".
+async function marcarEntregaVisto(id){
+  const a=ALQUILERES.find(x=>x.id===id); if(!a || a.entregaVistoPor) return;
+  a.entregaVistoPor = (ROL_ACTUAL==='taller' ? TALLER_RESPONSABLE : nombreUsuarioActual()) || 'Taller';
+  a.entregaVistoFecha = Date.now();
+  guardar(); refrescarDetalleAlqSiAbierto(id); renderDashboard();
+}
 function marcarSalidaConfirmada(id, opts){
   opts = opts || {};
   const a=ALQUILERES.find(x=>x.id===id); if(!a) return;
+  // Si taller lo entregó sin haber tocado antes "Visto", que quede igual registrado que
+  // se enteró — evita que oficina vea "todavía no lo vieron" en algo que ya se entregó.
+  if(!a.entregaVistoPor){
+    a.entregaVistoPor = (ROL_ACTUAL==='taller' ? TALLER_RESPONSABLE : nombreUsuarioActual()) || 'Taller';
+    a.entregaVistoFecha = Date.now();
+  }
   a.entregaPendiente=false;
   // opts.fecha: el día que el camión salió de verdad, si no fue hoy (ver pedirFechaReal).
   // Sin ese dato se asume hoy, que es lo correcto cuando esto se encadena desde el guardado
