@@ -3008,6 +3008,14 @@ Presupuesto v&aacute;lido por 15 d&iacute;as, sujeto a disponibilidad de equipos
           <div><label class="flabel">Tel&eacute;fono</label><input type="text" class="mayus" id="mcl-tel" placeholder="3492-..."></div>
           <div><label class="flabel">Email</label><input type="text" id="mcl-email" placeholder="mail@..."></div>
         </div>
+        <!-- Mateo, 16/12/26: "quiero poder cargar uno o dos mails mas" — para mandarle
+             el mail automático (fotos y contrato) a más de una persona del mismo
+             cliente (ej. el dueño y el de administración). Van opcionales, al lado
+             del principal, y entran todos como destinatarios del mismo envío. -->
+        <div class="row2">
+          <div><label class="flabel">Email 2 (opcional)</label><input type="text" id="mcl-email2" placeholder="mail@..."></div>
+          <div><label class="flabel">Email 3 (opcional)</label><input type="text" id="mcl-email3" placeholder="mail@..."></div>
+        </div>
         <div style="font-size:.72rem;color:var(--txt3);line-height:1.45">Se guarda todo en may&uacute;scula (menos el mail) para que la base quede pareja.</div>
 
         <!-- Notas de la obra: lo que hoy hay que preguntarle a Walter cada vez.
@@ -3469,6 +3477,7 @@ const SB_CONFIGS = [
   { clave:'PRECIOS_USD_OVERRIDE', get:()=>PRECIOS_USD_OVERRIDE, set:v=>PRECIOS_USD_OVERRIDE=v },
   { clave:'DESTINOS_KM',      get:()=>DESTINOS_KM,      set:v=>DESTINOS_KM=v },
   { clave:'MAILS_ENVIADOS',   get:()=>MAILS_ENVIADOS,   set:v=>MAILS_ENVIADOS=v },
+  { clave:'MAIL_FOTOS_FALTA_DESCARTADOS', get:()=>MAIL_FOTOS_FALTA_DESCARTADOS, set:v=>MAIL_FOTOS_FALTA_DESCARTADOS=v },
   { clave:'AGENDA_TAREAS',    get:()=>AGENDA_TAREAS,    set:v=>AGENDA_TAREAS=v },
   { clave:'CONTRATO_CFG',     get:()=>CONTRATO_CFG,     set:v=>CONTRATO_CFG=v },
   { clave:'EQ_MANTENIMIENTO', get:()=>EQ_MANTENIMIENTO, set:v=>EQ_MANTENIMIENTO=v },
@@ -8536,6 +8545,7 @@ function renderDashboard(){
     if(a.entregaPendiente) return false;
     if(!checklistSalidaListo(a.id)) return false;
     if(FALTA_MAIL_DESDE_FECHA && (a.entregaFisicaFecha||a.inicio||'') < FALTA_MAIL_DESDE_FECHA) return false;
+    if(MAIL_FOTOS_FALTA_DESCARTADOS.includes(a.id)) return false;
     return !MAILS_ENVIADOS.some(m=>m.alquilerId===a.id);
   }).sort((a,b)=>(b.entregaFisicaFecha||'').localeCompare(a.entregaFisicaFecha||''));
   document.getElementById('dc-mail-fotos-falta').style.display = faltaMailFotos.length ? 'block' : 'none';
@@ -8548,6 +8558,7 @@ function renderDashboard(){
           <div class="pago-meta" style="font-size:.85rem;margin-top:3px">${a.cliente} · salió ${fmtD2(a.entregaFisicaFecha||a.inicio)}</div>
         </div>
         <span style="font-size:.7rem;color:var(--rojo);font-weight:700;white-space:nowrap">sin mandar</span>
+        ${ROL_ACTUAL!=='taller'?`<button onclick="event.stopPropagation();descartarFaltaMailFotos(${a.id})" class="pago-btn del" title="Ya lo vi — sacar de la lista (esto NO marca que se mandó)">✕</button>`:''}
       </div>`).join('')
     : '';
 
@@ -10188,6 +10199,11 @@ function destinoFromFleteLabel(label){
   if(!label) return '';
   if(label.includes('Alejandro:')) return label.split('Alejandro:')[1].trim().replace(/\s*—.*/,'').trim();
   if(label.includes('Rosso:')) return label.split('Rosso:')[1].trim().replace(/\s*—.*/,'').trim();
+  // Zapater (tercer fletero, agregado 3/12/26) se había quedado afuera de esta función:
+  // sus presupuestos mandaban "Flete Zapater: <destino>" igual que los otros dos, pero acá
+  // no se lo reconocía, así que el PDF mostraba "Traslado ida y vuelta" sin la ciudad.
+  // Encontrado por Mateo el 15/12/26 con un presupuesto real sin destino en el PDF.
+  if(label.includes('Zapater:')) return label.split('Zapater:')[1].trim().replace(/\s*—.*/,'').trim();
   return '';
 }
 
@@ -11780,6 +11796,22 @@ let DESTINOS_KM = JSON.parse(localStorage.getItem('rtz_destinos_km') || '{}');
    entrada. Se puede ver en Reportes → Mails.
    ══════════════════════════════════════════════════════════════════════════ */
 let MAILS_ENVIADOS = JSON.parse(localStorage.getItem('rtz_mails_enviados') || '[]');
+// IDs de alquiler que Mateo ya "vio" en el cartel "Falta mandar fotos y mail" y sacó
+// a propósito — NO significa que el mail se haya mandado (eso lo sigue manejando
+// MAILS_ENVIADOS tal cual). Mateo, 15/12/26: "quiero poder eliminarlos una vez que
+// ya lo haya visto... a taller no, así yo sé si lo hacen o no pero no me sirve que
+// me quede ahí dando vueltas" — por eso la X solo la ve quien no es taller (ver
+// renderDashboard) y no cuenta como que el mail se mandó: si taller nunca lo manda,
+// Reportes → Mails lo sigue sin tener registrado para siempre.
+let MAIL_FOTOS_FALTA_DESCARTADOS = JSON.parse(localStorage.getItem('rtz_mail_fotos_falta_descartados') || '[]');
+function descartarFaltaMailFotos(alqId){
+  if(!MAIL_FOTOS_FALTA_DESCARTADOS.includes(alqId)) MAIL_FOTOS_FALTA_DESCARTADOS.push(alqId);
+  localStorage.setItem('rtz_mail_fotos_falta_descartados', JSON.stringify(MAIL_FOTOS_FALTA_DESCARTADOS));
+  registrarPuntoUndo();
+  clearTimeout(sbSyncTimer);
+  guardarCambiosEnSupabase();
+  renderDashboard();
+}
 function registrarMailEnviado(datos){
   MAILS_ENVIADOS.unshift({ id: Date.now(), fecha: Date.now(), ...datos });
   if(MAILS_ENVIADOS.length > 500) MAILS_ENVIADOS = MAILS_ENVIADOS.slice(0, 500);
@@ -15709,7 +15741,8 @@ function enviarFotosMailCliente(){
     `Adjuntamos las fotos del estado de salida del equipo.\n\n`+
     `Estamos para acompañarte en todos tus trabajos.\n\n`+
     `Rentaz S.A.`;
-  const mailtoUrl = `mailto:${cl.email}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(cuerpo)}`;
+  const destinatarios = [cl.email, cl.email2, cl.email3].filter(Boolean).join(',');
+  const mailtoUrl = `mailto:${destinatarios}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(cuerpo)}`;
   // El aviso va ANTES de abrir el mail — una vez que se abre la app de mail, esta
   // pantalla queda atrás y taller se puede olvidar de volver a leer nada.
   alert('Se va a abrir tu app de mail con el destinatario y el texto ya cargados.\n\nAntes de mandarlo: tocá el clip de "adjuntar" y agregá ahí las fotos que sacaste del equipo con la cámara.');
@@ -15894,11 +15927,15 @@ async function enviarMailClienteAutomatico(btnEl){
   // "enviar-mail-cliente", archivo PEGAR-7).
   let resp, out;
   try{
+    // Si el cliente tiene cargado un segundo/tercer mail (Mateo, 16/12/26), van todos
+    // como destinatarios del mismo envío — el "to" de la función de Supabase acepta
+    // una lista, no hace falta mandar un mail por separado a cada uno.
+    const destinatarios = [cl.email, cl.email2, cl.email3].filter(Boolean);
     resp = await fetch(`${SB_URL}/functions/v1/enviar-mail-cliente`, {
       method:'POST',
       headers:{'Content-Type':'application/json', 'Authorization':'Bearer '+(sbSesion?.access_token||SB_KEY), 'apikey':SB_KEY},
       body: JSON.stringify({
-        to: cl.email,
+        to: destinatarios,
         subject: asunto,
         html: mailHtml,
         attachments: [
@@ -15918,11 +15955,11 @@ async function enviarMailClienteAutomatico(btnEl){
     return;
   }
   registrarMailEnviado({
-    clienteId: cl.id, cliente: cl.nombre, email: cl.email,
+    clienteId: cl.id, cliente: cl.nombre, email: destinatarios.join(', '),
     alquilerId: a.id, equipoNombre: a.equipoNombre,
     fotos: fotos.length, enviadoPor: nombreQuienManda || firmaNombre
   });
-  alert(`Listo. El mail con ${fotos.length} foto${fotos.length!==1?'s':''} se mandó a ${cl.email}.`);
+  alert(`Listo. El mail con ${fotos.length} foto${fotos.length!==1?'s':''} se mandó a ${destinatarios.join(', ')}.`);
   // El cartel "Falta mandar fotos y mail" del Inicio y el aviso de esta misma
   // pantalla (ver renderContratoChecklist) miran MAILS_ENVIADOS: refrescar los dos
   // acá para que el envío recién hecho se refleje sin tener que salir y volver a entrar.
@@ -16149,6 +16186,8 @@ function renderCl(){
         ${c.tel&&c.tel!=='-'?`<span>${c.tel}</span>`:''}
         ${c.cuit&&c.cuit!=='-'?`<span>CUIT: ${c.cuit}</span>`:''}
         ${c.email&&c.email!=='-'?`<span>${c.email}</span>`:''}
+        ${c.email2?`<span>${c.email2}</span>`:''}
+        ${c.email3?`<span>${c.email3}</span>`:''}
       </div>
       <!-- Si tiene datos de la obra cargados, se avisa: si no, no hay forma de saber
            cuáles ya están anotados sin abrirlos uno por uno. -->
@@ -16297,6 +16336,7 @@ function abrirModalCliente(id){
   const poner=(campo,val)=>{ document.getElementById('mcl-'+campo).value = val||''; };
   poner('nombre', c&&c.nombre); poner('dir', c&&c.dir); poner('ciudad', c&&c.ciudad);
   poner('cuit', c&&c.cuit);     poner('tel', c&&c.tel); poner('email', c&&c.email);
+  poner('email2', c&&c.email2); poner('email3', c&&c.email3);
   poner('notas', c&&c.notas);
   document.getElementById('mcl-dificil-cobrar').checked = !!(c && c.cobroDificil);
   poner('dificil-cobrar-motivo', c&&c.cobroDificilMotivo);
@@ -16328,6 +16368,7 @@ function guardarModalCliente(){
   const datos = {
     nombre, dir: aMayusCliente(v('dir')), ciudad: aMayusCliente(v('ciudad')),
     cuit: aMayusCliente(v('cuit')), tel: aMayusCliente(v('tel')), email: aMinusEmail(v('email')),
+    email2: aMinusEmail(v('email2')), email3: aMinusEmail(v('email3')),
     // Las notas NO van a mayúscula: son renglones largos y en mayúscula no se leen.
     // Solo se recortan los espacios de los costados.
     notas: String(v('notas')||'').trim(),
