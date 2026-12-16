@@ -8594,33 +8594,61 @@ function renderDashboard(){
       </div>`).join('')
     : '';
 
-  // Para retirar: equipos con retiro confirmado pero todavía no marcados como retirados por taller
-  const paraRetirarList=ALQUILERES.filter(a=>a.pickupPendiente).sort((a,b)=>(a.pickupPendienteDesde||'').localeCompare(b.pickupPendienteDesde||''));
-  document.getElementById('dc-badge-para-retirar').textContent=paraRetirarList.length;
-  document.getElementById('dc-para-retirar').style.display = paraRetirarList.length ? 'block' : 'none';
-  document.getElementById('dash-para-retirar-container').innerHTML = paraRetirarList.length
-    ? paraRetirarList.map(a=>{
-        const fechaRef = a.retiradoAnticipado||a.fechaRetiro||a.fin;
-        // Si el mismo equipo ya figura en OTRO alquiler que arranca después de esta fecha,
-        // puede ser que taller ya lo retiró en la práctica y lo volvió a llevar —solo falta
-        // este click para cerrar el contrato viejo— PERO si ese otro alquiler todavía tiene
-        // entregaPendiente=true, significa que taller TODAVÍA NO lo entregó (el equipo puede
-        // seguir en el depósito o en camino), así que no hay que asumir que "ya está afuera".
-        const otroAlq = ALQUILERES.find(x=>x.id!==a.id && x.equipoId===a.equipoId && x.activo!==false && x.inicio>fechaRef);
-        const avisoOtro = !otroAlq ? '' : otroAlq.entregaPendiente
-          ? `<div style="font-size:.78rem;color:var(--txt2);margin-top:4px;padding-top:4px;border-top:1px dashed var(--border2)">ℹ️ Este equipo ya tiene otro alquiler cargado, con <b>${otroAlq.cliente}</b> desde ${fmtD2(otroAlq.inicio)}, pero todavía NO se marcó la entrega — puede seguir en el depósito. Confirmá antes de dar por retirado el contrato anterior.</div>`
-          : `<div style="font-size:.78rem;color:var(--txt2);margin-top:4px;padding-top:4px;border-top:1px dashed var(--border2)">ℹ️ Este equipo ya está afuera de nuevo, con <b>${otroAlq.cliente}</b> desde ${fmtD2(otroAlq.inicio)}. Seguramente ya lo retiraste — este botón es solo para cerrar el contrato anterior.</div>`;
-        return `<div class="pago-item" style="border-color:var(--rojo)33;background:var(--rojo)08;cursor:pointer;margin-bottom:.5rem;flex-wrap:wrap" onclick="verDetalleAlq(${a.id})">
-        <div style="width:11px;height:11px;border-radius:50%;background:var(--rojo);flex-shrink:0"></div>
-        <div class="pago-info">
-          <div class="pago-concepto" style="font-size:1rem">${a.equipoNombre}</div>
-          <div class="pago-meta" style="font-size:.85rem;margin-top:3px">${a.cliente} · ${a.retiradoAnticipado?'Retiro anticipado '+fmtD2(a.retiradoAnticipado):'Retiro '+fmtD2(a.fechaRetiro||a.fin)+' '+(a.horaRetiro||'')}</div>
-          ${avisoOtro}
-        </div>
-        <button onclick="event.stopPropagation();marcarEquipoRetiradoFisico(${a.id})" class="btn-nuevo" style="padding:6px 10px;font-size:.75rem">Retirado</button>
-      </div>`;
-      }).join('')
-    : '';
+  // Para retirar: equipos con retiro confirmado pero todavía no marcados como retirados por taller.
+  // Mateo, 16/12/26: la tijera de Papel Técnica se retiró un día antes de lo pactado —
+  // él había usado "avisar a taller" el día anterior para dejarlo agendado, y eso ya
+  // alcanzaba para que apareciera acá como si fuera "andá ahora", sin distinguir que el
+  // retiro real era para el día siguiente. Por eso se separa en dos grupos: lo que
+  // realmente hay que ir a buscar YA (fecha de retiro hoy o ya vencida) va arriba, en
+  // rojo; lo que está agendado para más adelante (alguien lo avisó/confirmó con
+  // anticipación) va aparte, en gris, con la fecha bien grande y aclarando "todavía no
+  // vayas" — así taller no lo confunde con algo urgente.
+  const renderItemParaRetirar = a => {
+    const fechaRef = a.retiradoAnticipado||a.fechaRetiro||a.fin;
+    // Si el mismo equipo ya figura en OTRO alquiler que arranca después de esta fecha,
+    // puede ser que taller ya lo retiró en la práctica y lo volvió a llevar —solo falta
+    // este click para cerrar el contrato viejo— PERO si ese otro alquiler todavía tiene
+    // entregaPendiente=true, significa que taller TODAVÍA NO lo entregó (el equipo puede
+    // seguir en el depósito o en camino), así que no hay que asumir que "ya está afuera".
+    const otroAlq = ALQUILERES.find(x=>x.id!==a.id && x.equipoId===a.equipoId && x.activo!==false && x.inicio>fechaRef);
+    const avisoOtro = !otroAlq ? '' : otroAlq.entregaPendiente
+      ? `<div style="font-size:.78rem;color:var(--txt2);margin-top:4px;padding-top:4px;border-top:1px dashed var(--border2)">ℹ️ Este equipo ya tiene otro alquiler cargado, con <b>${otroAlq.cliente}</b> desde ${fmtD2(otroAlq.inicio)}, pero todavía NO se marcó la entrega — puede seguir en el depósito. Confirmá antes de dar por retirado el contrato anterior.</div>`
+      : `<div style="font-size:.78rem;color:var(--txt2);margin-top:4px;padding-top:4px;border-top:1px dashed var(--border2)">ℹ️ Este equipo ya está afuera de nuevo, con <b>${otroAlq.cliente}</b> desde ${fmtD2(otroAlq.inicio)}. Seguramente ya lo retiraste — este botón es solo para cerrar el contrato anterior.</div>`;
+    return {avisoOtro};
+  };
+  const paraRetirarTodos = ALQUILERES.filter(a=>a.pickupPendiente);
+  const esParaHoy = a => a.retiradoAnticipado || !(a.fechaRetiro||a.fin) || (a.fechaRetiro||a.fin) <= hoyISO();
+  const retirarAhoraList = paraRetirarTodos.filter(esParaHoy).sort((a,b)=>(a.pickupPendienteDesde||'').localeCompare(b.pickupPendienteDesde||''));
+  const retirarDespuesList = paraRetirarTodos.filter(a=>!esParaHoy(a)).sort((a,b)=>(a.fechaRetiro||a.fin||'').localeCompare(b.fechaRetiro||b.fin||''));
+  document.getElementById('dc-badge-para-retirar').textContent=retirarAhoraList.length;
+  document.getElementById('dc-para-retirar').style.display = paraRetirarTodos.length ? 'block' : 'none';
+  document.getElementById('dash-para-retirar-container').innerHTML =
+    retirarAhoraList.map(a=>{
+      const {avisoOtro} = renderItemParaRetirar(a);
+      return `<div class="pago-item" style="border-color:var(--rojo)33;background:var(--rojo)08;cursor:pointer;margin-bottom:.5rem;flex-wrap:wrap" onclick="verDetalleAlq(${a.id})">
+      <div style="width:11px;height:11px;border-radius:50%;background:var(--rojo);flex-shrink:0"></div>
+      <div class="pago-info">
+        <div class="pago-concepto" style="font-size:1rem">${a.equipoNombre}</div>
+        <div class="pago-meta" style="font-size:.85rem;margin-top:3px">${a.cliente} · ${a.retiradoAnticipado?'Retiro anticipado '+fmtD2(a.retiradoAnticipado):'Retiro '+fmtD2(a.fechaRetiro||a.fin)+' '+(a.horaRetiro||'')}</div>
+        ${avisoOtro}
+      </div>
+      <button onclick="event.stopPropagation();marcarEquipoRetiradoFisico(${a.id})" class="btn-nuevo" style="padding:6px 10px;font-size:.75rem">Retirado</button>
+    </div>`;
+    }).join('') +
+    (retirarDespuesList.length ? `<div style="font-size:.76rem;color:var(--txt3);font-weight:700;margin:${retirarAhoraList.length?'.6rem':'0'} 0 .4rem">Agendados para más adelante — todavía NO ir</div>` : '') +
+    retirarDespuesList.map(a=>{
+      const {avisoOtro} = renderItemParaRetirar(a);
+      return `<div class="pago-item" style="border-color:var(--border2);background:var(--bg2);cursor:pointer;margin-bottom:.5rem;flex-wrap:wrap;opacity:.85" onclick="verDetalleAlq(${a.id})">
+      <div style="width:11px;height:11px;border-radius:50%;background:var(--txt3);flex-shrink:0"></div>
+      <div class="pago-info">
+        <div class="pago-concepto" style="font-size:1rem">${a.equipoNombre}</div>
+        <div class="pago-meta" style="font-size:.9rem;margin-top:3px;font-weight:700;color:var(--txt)">${a.cliente} · Retiro ${fmtD2(a.fechaRetiro||a.fin)}${a.horaRetiro?' '+a.horaRetiro:''}</div>
+        <div style="font-size:.75rem;color:var(--txt3);margin-top:2px">Todavía no es el día — no mandar el camión</div>
+        ${avisoOtro}
+      </div>
+      <button onclick="event.stopPropagation();marcarEquipoRetiradoFisico(${a.id})" class="btn-lim" style="padding:6px 10px;font-size:.75rem">Retirado</button>
+    </div>`;
+    }).join('');
 
   // Equipos que vuelven hoy: alquileres con fecha de retiro confirmada para hoy (contrato
   // ya cerrado, no abierto, y todavía no se marcó retiro anticipado). Se ordenan por hora de
@@ -22901,6 +22929,22 @@ async function marcarEquipoRetiradoFisico(id){
     `¿"${a.equipoNombre}" ya está de vuelta en el depósito?`,
     {minFecha: a.entregaFisicaFecha || a.inicio, minLabel: 'el día que salió'});
   if(!fecha) return;
+  // Mateo, 16/12/26: taller marcó por error el retiro de la tijera de Papel Técnica un
+  // día antes de lo programado (leyó mal la fecha). En un alquiler cerrado (no abierto,
+  // que no tiene fecha de retiro fija) con fecha pactada, si el día que se marca acá es
+  // ANTES de esa fecha, puede ser un error de lectura o un retiro anticipado de verdad
+  // que el cliente confirmó — en los dos casos conviene frenar y preguntar antes de
+  // cerrar el alquiler, en vez de asumir. Si de verdad es anticipado, mejor mandarlo al
+  // flujo que ya existe para eso (marcarRetiroAnticipado), que además pregunta si
+  // corresponde descuento por los días no usados — acá no se ajusta nada.
+  if(!a.abierto && a.fin && fecha < a.fin){
+    const seguir = await confirmSiNo(
+      `"${a.equipoNombre}" (${a.cliente}) tiene el retiro programado para el ${a.fin.split('-').reverse().join('/')}, no para el ${fecha.split('-').reverse().join('/')}.\n\n`+
+      `¿El cliente confirmó que lo retira antes de lo pactado?`,
+      {si:'Sí, usar Retiro anticipado', no:'No — fue un error, cancelar'});
+    if(seguir) marcarRetiroAnticipado(id);
+    return;
+  }
   a.pickupPendiente=false;
   a.pickupPendientePor=null;   // el pendiente se cerro: ya no hay quien lo aviso
   // Si todavía estaba esperando que alguien de oficina llamara al cliente para
@@ -24957,12 +25001,69 @@ function mostrarDetalleGrupoMaquina(key){
 //  dos números, cambiando nada más el orden. Ahora es una sola con un botón
 //  para ordenar por plata o por cantidad.
 // ═══════════════════════════════════════════════════════════════════════════
-let repClientesOrden = 'plata';   // 'plata' | 'cantidad'
+let repClientesOrden = 'plata';   // 'plata' | 'cantidad' | 'inactividad'
 function repSetOrdenClientes(o){ repClientesOrden = o; renderReportes(); }
 
+function repOrdenClientesHTML(){
+  return `<div class="rb-group" style="margin-bottom:.8rem">
+      <button class="rb${repClientesOrden==='plata'?' sel':''}" onclick="repSetOrdenClientes('plata')" style="flex:1">Por facturación</button>
+      <button class="rb${repClientesOrden==='cantidad'?' sel':''}" onclick="repSetOrdenClientes('cantidad')" style="flex:1">Por cantidad de alquileres</button>
+      <button class="rb${repClientesOrden==='inactividad'?' sel':''}" onclick="repSetOrdenClientes('inactividad')" style="flex:1">Hace cuánto no alquila</button>
+    </div>`;
+}
+// "Hace cuánto no alquila" — Mateo, 16/12/26: quiere un control de los clientes que
+// alquilan seguido (casi todos los meses) para poder acercarse cuando se enfrían, sin
+// esperar a que se note solo. Pidió dos avisos fijos: a los 30 días sin alquilar una
+// primera alerta, a los 60 ya hay que hablarles. No filtra por "cuán frecuente" es el
+// cliente con un número — quiere ver a TODOS (así tiene información de todos) y decide
+// él mismo a quién le importa según la cantidad de alquileres que tuvo históricamente.
+// Por eso ignora el selector de período de arriba (15/30/60/90/Todo): la fecha del
+// último alquiler importa aunque haya sido antes de esa ventana — es justo lo que se
+// quiere detectar.
+function renderRepClientesInactividad(){
+  const hoy = hoyISO();
+  const porCliente = {};
+  ALQUILERES.forEach(a=>{
+    const key = a.clienteId != null ? 'id:'+a.clienteId : 'nom:'+a.cliente;
+    const fecha = a.entregaFisicaFecha || a.inicio;
+    if(!fecha || !a.cliente) return;
+    if(!porCliente[key]) porCliente[key] = { cliente:a.cliente, cantidad:0, ultimaFecha:fecha };
+    porCliente[key].cantidad += 1;
+    if(fecha > porCliente[key].ultimaFecha) porCliente[key].ultimaFecha = fecha;
+  });
+  const diasDesde = fecha => Math.max(0, Math.round((new Date(hoy+'T00:00:00') - new Date(fecha+'T00:00:00')) / 86400000));
+  const lista = Object.values(porCliente)
+    .map(x=>({ ...x, dias: diasDesde(x.ultimaFecha) }))
+    .sort((a,b)=> b.dias - a.dias || b.cantidad - a.cantidad);
+
+  if(!lista.length) return repOrdenClientesHTML() + '<p style="color:var(--txt3);font-size:.85rem;text-align:center;margin-top:2rem">Todavía no hay alquileres cargados.</p>';
+
+  const etiqueta = dias=>{
+    if(dias>=60) return { txt:`Hace ${dias} días que no alquila — contactalo`, color:'var(--rojo)' };
+    if(dias>=30) return { txt:`Hace ${dias} días que no alquila`, color:'#e8972c' };
+    if(dias===0) return { txt:'Alquilando ahora', color:'var(--verde)' };
+    return { txt:`Hace ${dias} día${dias!==1?'s':''} que no alquila`, color:'var(--txt3)' };
+  };
+
+  return repOrdenClientesHTML() +
+    `<div style="font-size:.78rem;color:var(--txt3);margin-bottom:.8rem">Ignora el período de arriba — mira la fecha real del último alquiler de cada cliente, sea de cuando sea.</div>` +
+    lista.map((x,i)=>{
+      const e = etiqueta(x.dias);
+      return `<div class="eq-item">
+        <div style="width:26px;text-align:center;font-weight:700;color:var(--txt3);font-size:.85rem;flex:none">${i+1}</div>
+        <div class="eq-info"><h4>${x.cliente}</h4><p>${x.cantidad} alquiler${x.cantidad!==1?'es':''} en total · último el ${fmtFechaCot(x.ultimaFecha)}</p></div>
+        <span style="font-weight:700;color:${e.color};font-size:.82rem;text-align:right;white-space:nowrap;max-width:140px">${e.txt}</span>
+      </div>`;
+    }).join('');
+}
 function renderRepVentas(){
   const rivReportes = alquileresRivParaReportes();
   if(!ALQUILERES.length && !rivReportes.length) return '<p style="color:var(--txt3);font-size:.85rem;text-align:center;margin-top:2rem">Todavía no hay alquileres cargados.</p>';
+  // "Hace cuánto no alquila" mira TODO el historial de cada cliente, no el período
+  // elegido arriba (15/30/60/90/Todo) — necesita la fecha real del último alquiler,
+  // esté dentro de ese período o no. Por eso tiene su propia función, separada del
+  // ranking por facturación/cantidad de acá abajo (que sí respeta el período).
+  if(repClientesOrden==='inactividad') return renderRepClientesInactividad();
   const rango = repRango();
   const porCliente={};
   // Se guarda qué alquiler aportó cuánto, para poder abrir el renglón y ver de dónde
@@ -24981,10 +25082,7 @@ function renderRepVentas(){
   ALQUILERES.forEach(a=>{ if(alqCuentaParaReportes(a)) sumar(a); });
   rivReportes.forEach(sumar);
 
-  const orden = `<div class="rb-group" style="margin-bottom:.8rem">
-      <button class="rb${repClientesOrden==='plata'?' sel':''}" onclick="repSetOrdenClientes('plata')" style="flex:1">Por facturación</button>
-      <button class="rb${repClientesOrden==='cantidad'?' sel':''}" onclick="repSetOrdenClientes('cantidad')" style="flex:1">Por cantidad de alquileres</button>
-    </div>`;
+  const orden = repOrdenClientesHTML();
 
   const lista=Object.values(porCliente).sort((a,b)=>
     repClientesOrden==='cantidad'
