@@ -6613,6 +6613,15 @@ async function login(){
   // el ojito, ese es el primero del DOM y el "Entrando..." se le escribía encima a él.
   const btn = document.getElementById('btn-entrar');
   if(btn){ btn.disabled = true; btn.dataset.txt = btn.textContent; btn.textContent = 'Entrando...'; }
+  // Mateo, 16/12/26: "deja la pantalla en blanco... poneme un relojito, sino hace
+  // pensar que la app se tildó". El botón cambiaba de texto, pero el resto de la
+  // pantalla se quedaba igual mientras bajaban los datos (puede tardar unos
+  // segundos) — sin nada más que se mueva, parece colgada. Reusamos el mismo
+  // spinner de pantalla completa que ya existía para cuando la app se reabre sola
+  // (antes solo se usaba ahí). Se oculta en el finally de más abajo, así se tapa
+  // tanto si entra bien (ahí ya lo destapa destaparPantalla) como si falla antes.
+  const pantallaCarga = document.getElementById('pantalla-cargando');
+  if(pantallaCarga) pantallaCarga.style.display='flex';
 
   try{
     const { data, error } = await sb.auth.signInWithPassword({ email, password: p });
@@ -6653,6 +6662,12 @@ async function login(){
     return;
   }finally{
     if(btn){ btn.disabled = false; btn.textContent = btn.dataset.txt || 'Entrar'; }
+    // Tapa todos los casos: si entrarConPerfil ya lo había destapado (bien o mal),
+    // ocultarlo de nuevo acá no hace nada. Si el error fue ANTES de llegar a
+    // entrarConPerfil (clave incorrecta, perfil sin rol, etc.), este es el único
+    // lugar que lo destapa — sin esto, el relojito se quedaba tapando el cartel
+    // de error.
+    if(pantallaCarga) pantallaCarga.style.display='none';
   }
 }
 
@@ -11804,15 +11819,15 @@ let MAILS_ENVIADOS = JSON.parse(localStorage.getItem('rtz_mails_enviados') || '[
 // renderDashboard) y no cuenta como que el mail se mandó: si taller nunca lo manda,
 // Reportes → Mails lo sigue sin tener registrado para siempre.
 let MAIL_FOTOS_FALTA_DESCARTADOS = JSON.parse(localStorage.getItem('rtz_mail_fotos_falta_descartados') || '[]');
-function descartarFaltaMailFotos(alqId){
+async function descartarFaltaMailFotos(alqId){
   if(!MAIL_FOTOS_FALTA_DESCARTADOS.includes(alqId)) MAIL_FOTOS_FALTA_DESCARTADOS.push(alqId);
   localStorage.setItem('rtz_mail_fotos_falta_descartados', JSON.stringify(MAIL_FOTOS_FALTA_DESCARTADOS));
   registrarPuntoUndo();
   clearTimeout(sbSyncTimer);
-  guardarCambiosEnSupabase();
   renderDashboard();
+  await guardarCambiosEnSupabase();
 }
-function registrarMailEnviado(datos){
+async function registrarMailEnviado(datos){
   MAILS_ENVIADOS.unshift({ id: Date.now(), fecha: Date.now(), ...datos });
   if(MAILS_ENVIADOS.length > 500) MAILS_ENVIADOS = MAILS_ENVIADOS.slice(0, 500);
   localStorage.setItem('rtz_mails_enviados', JSON.stringify(MAILS_ENVIADOS));
@@ -11822,9 +11837,14 @@ function registrarMailEnviado(datos){
   // disparar antes de eso, el mail quedó mandado de verdad (está en Gmail) pero el
   // registro nunca sale del celular de taller y Mateo no lo ve ni en Reportes ni en
   // el cartel de "Falta mandar fotos y mail" (caso real, 15/12/26: Genie/Soltermann).
+  // Y ahora además se ESPERA a que termine (await), no solo se dispara: si no, el
+  // cartel de "Listo" aparece antes de que el guardado llegue a Supabase, y tocar
+  // "Actualizar ahora" (u otra recarga) en ese instante corta el guardado a mitad
+  // de camino — mismo problema, nuevo disparador (Mateo, 16/12/26: un mail de
+  // prueba no quedó anotado en Reportes después de actualizar la app enseguida).
   registrarPuntoUndo();
   clearTimeout(sbSyncTimer);
-  guardarCambiosEnSupabase();
+  await guardarCambiosEnSupabase();
 }
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -15741,8 +15761,11 @@ function enviarFotosMailCliente(){
     `Adjuntamos las fotos del estado de salida del equipo.\n\n`+
     `Estamos para acompañarte en todos tus trabajos.\n\n`+
     `Rentaz S.A.`;
-  const destinatarios = [cl.email, cl.email2, cl.email3].filter(Boolean).join(',');
-  const mailtoUrl = `mailto:${destinatarios}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(cuerpo)}`;
+  // El "cc" del link mailto hace que la app de mail (Gmail, etc.) abra el mensaje
+  // con el segundo/tercer mail puestos en copia, tal cual quedarían escribiéndolo
+  // a mano (Mateo, 16/12/26).
+  const copiasMailto = [cl.email2, cl.email3].filter(Boolean).join(',');
+  const mailtoUrl = `mailto:${cl.email}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(cuerpo)}`+(copiasMailto?`&cc=${encodeURIComponent(copiasMailto)}`:'');
   // El aviso va ANTES de abrir el mail — una vez que se abre la app de mail, esta
   // pantalla queda atrás y taller se puede olvidar de volver a leer nada.
   alert('Se va a abrir tu app de mail con el destinatario y el texto ya cargados.\n\nAntes de mandarlo: tocá el clip de "adjuntar" y agregá ahí las fotos que sacaste del equipo con la cámara.');
@@ -15925,17 +15948,21 @@ async function enviarMailClienteAutomatico(btnEl){
   // cualquiera en internet que haya encontrado la URL de la función (hallazgo
   // del filtro de seguridad pedido por Mateo el 7/12/26 — ver nota en la función
   // "enviar-mail-cliente", archivo PEGAR-7).
+  // Si el cliente tiene cargado un segundo/tercer mail (Mateo, 16/12/26), van en
+  // copia (CC) — como en Gmail: el principal queda en "to", los otros dos en "cc".
+  // Para que esto llegue, la función de Supabase "enviar-mail-cliente" tiene que
+  // reenviar también "cc" (ver archivo PEGAR-7, actualizado el 16/12/26).
+  // Declarado ACÁ afuera (no dentro del try) porque hace falta después, para
+  // anotar el envío en MAILS_ENVIADOS y para el cartel de "Listo".
+  const copias = [cl.email2, cl.email3].filter(Boolean);
   let resp, out;
   try{
-    // Si el cliente tiene cargado un segundo/tercer mail (Mateo, 16/12/26), van todos
-    // como destinatarios del mismo envío — el "to" de la función de Supabase acepta
-    // una lista, no hace falta mandar un mail por separado a cada uno.
-    const destinatarios = [cl.email, cl.email2, cl.email3].filter(Boolean);
     resp = await fetch(`${SB_URL}/functions/v1/enviar-mail-cliente`, {
       method:'POST',
       headers:{'Content-Type':'application/json', 'Authorization':'Bearer '+(sbSesion?.access_token||SB_KEY), 'apikey':SB_KEY},
       body: JSON.stringify({
-        to: destinatarios,
+        to: cl.email,
+        cc: copias,
         subject: asunto,
         html: mailHtml,
         attachments: [
@@ -15954,12 +15981,13 @@ async function enviarMailClienteAutomatico(btnEl){
     alert('No se pudo mandar el mail.\n\n' + (out.error || `Error del servidor (${resp.status})`) + '\n\nSi todavía no configuraste el envío por Supabase, usá "Enviar mail al cliente" (el manual) mientras tanto.');
     return;
   }
-  registrarMailEnviado({
-    clienteId: cl.id, cliente: cl.nombre, email: destinatarios.join(', '),
+  await registrarMailEnviado({
+    clienteId: cl.id, cliente: cl.nombre, email: cl.email, emailsCc: copias,
     alquilerId: a.id, equipoNombre: a.equipoNombre,
     fotos: fotos.length, enviadoPor: nombreQuienManda || firmaNombre
   });
-  alert(`Listo. El mail con ${fotos.length} foto${fotos.length!==1?'s':''} se mandó a ${destinatarios.join(', ')}.`);
+  const avisoCopia = copias.length ? ` (con copia a ${copias.join(', ')})` : '';
+  alert(`Listo. El mail con ${fotos.length} foto${fotos.length!==1?'s':''} se mandó a ${cl.email}${avisoCopia}.`);
   // El cartel "Falta mandar fotos y mail" del Inicio y el aviso de esta misma
   // pantalla (ver renderContratoChecklist) miran MAILS_ENVIADOS: refrescar los dos
   // acá para que el envío recién hecho se refleje sin tener que salir y volver a entrar.
@@ -24557,7 +24585,7 @@ function renderRepMails(){
             <h4 style="font-size:.88rem">${m.cliente||'(sin cliente)'}</h4>
             <span style="font-size:.76rem;color:var(--txt3)">${fmtFH(m.fecha)}</span>
           </div>
-          <div style="font-size:.78rem;color:var(--txt2)">${m.equipoNombre||''} · ${m.email||''}</div>
+          <div style="font-size:.78rem;color:var(--txt2)">${m.equipoNombre||''} · ${m.email||''}${(m.emailsCc&&m.emailsCc.length)?` <span style="color:var(--txt3)">· copia: ${m.emailsCc.join(', ')}</span>`:''}</div>
           <div style="font-size:.74rem;color:var(--txt3)">${m.fotos||0} foto${m.fotos!==1?'s':''} · mandado por ${m.enviadoPor||'—'}</div>
         </div>`).join('');
   }).join('');
