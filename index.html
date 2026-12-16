@@ -4114,15 +4114,31 @@ function avisarRetirosPendientesNuevos(previos, actuales){
   const nuevos = (actuales||[]).filter(a=>a.pickupPendiente && !idsPendientesPrevios.has(a.id));
   if(!nuevos.length) return;
   reproducirBeepAviso();
-  const txt = nuevos.length===1
-    ? `Retiro pendiente: ${nuevos[0].equipoNombre} — ${nuevos[0].cliente}`
-    : `${nuevos.length} retiros pendientes nuevos — ver "Para retirar"`;
+  // Mateo, 16/12/26: este texto no decía ninguna fecha, así que taller lo leía como "ir
+  // ya" aunque el retiro estuviera confirmado para dentro de varios días (ver
+  // retiroEsParaHoyOAntes). Ahora dice siempre cuándo es.
+  // Mateo, 16/12/26: "que quede claro cuándo es la fecha que el cliente confirmó" — no
+  // alcanza con poner la fecha, hay que dejar explícito que un retiro futuro NO es para
+  // hoy (fue justo la confusión con la tijera de Papel Técnica).
+  const cuandoDe = a => retiroEsParaHoyOAntes(a) ? 'HOY' : `el ${fmtFechaCot(a.retiradoAnticipado||a.fechaRetiro||a.fin)} — NO es para hoy`;
+  let txt;
+  if(nuevos.length===1){
+    txt = `Retiro pendiente: ${nuevos[0].equipoNombre} — ${nuevos[0].cliente} · se retira ${cuandoDe(nuevos[0])}`;
+  }else{
+    const paraHoy = nuevos.filter(retiroEsParaHoyOAntes).length;
+    const paraDespues = nuevos.length - paraHoy;
+    txt = paraDespues===0
+      ? `${nuevos.length} retiros para HOY — ver "Para retirar"`
+      : paraHoy===0
+        ? `${nuevos.length} retiros agendados para más adelante — ver "Para retirar" (revisar las fechas, no son para hoy)`
+        : `${paraHoy} para HOY y ${paraDespues} agendado${paraDespues!==1?'s':''} para más adelante — ver "Para retirar"`;
+  }
   mostrarBannerAvisoRetiro(txt);
   actualizarFranjaRetirar();
   parpadearFranjaRetirar();
   if('Notification' in window && Notification.permission==='granted'){
     nuevos.forEach(a=>{
-      try{ new Notification('Retiro pendiente', { body: `${a.equipoNombre} · ${a.cliente}` }); }catch(e){}
+      try{ new Notification('Retiro pendiente', { body: `${a.equipoNombre} · ${a.cliente} · se retira ${cuandoDe(a)}` }); }catch(e){}
     });
   }
 }
@@ -8163,7 +8179,22 @@ function pendientesDeEntrega(){
 }
 
 function pendientesDeRetiro(){
-  return (ALQUILERES||[]).filter(a => a.activo!==false && a.pickupPendiente && !a.pausado);
+  // Mateo, 16/12/26: solo lo que hay que ir a buscar HOY — lo confirmado para más
+  // adelante no cuenta acá (ver retiroEsParaHoyOAntes); ya se ve en "Salen esta semana
+  // y la próxima", y mezclarlo acá hacía pensar que había que salir a buscarlo ya.
+  return (ALQUILERES||[]).filter(a => a.activo!==false && a.pickupPendiente && !a.pausado && retiroEsParaHoyOAntes(a));
+}
+
+// Mateo, 16/12/26: "necesito que cuando yo confirmo con el cliente, a taller le llegue
+// una notificación que diga claramente qué día se retira, porque si no, no lo leen e
+// interpretan que el equipo está para retirar hoy mismo — y capaz está programado para
+// dentro de dos días." Un retiro queda "pickupPendiente" apenas oficina lo confirma, sin
+// importar si el día pactado es hoy o más adelante — este helper es el único lugar que
+// decide "es para hoy" (o ya venció), para que el aviso, la franja fija y el cartel del
+// Dashboard usen siempre el mismo criterio y no se desincronicen entre sí.
+function retiroEsParaHoyOAntes(a){
+  const fecha = a.retiradoAnticipado||a.fechaRetiro||a.fin;
+  return !fecha || fecha<=hoyISO();
 }
 
 function actualizarFranjaTaller(){
@@ -8597,58 +8628,50 @@ function renderDashboard(){
   // Para retirar: equipos con retiro confirmado pero todavía no marcados como retirados por taller.
   // Mateo, 16/12/26: la tijera de Papel Técnica se retiró un día antes de lo pactado —
   // él había usado "avisar a taller" el día anterior para dejarlo agendado, y eso ya
-  // alcanzaba para que apareciera acá como si fuera "andá ahora", sin distinguir que el
-  // retiro real era para el día siguiente. Por eso se separa en dos grupos: lo que
-  // realmente hay que ir a buscar YA (fecha de retiro hoy o ya vencida) va arriba, en
-  // rojo; lo que está agendado para más adelante (alguien lo avisó/confirmó con
-  // anticipación) va aparte, en gris, con la fecha bien grande y aclarando "todavía no
-  // vayas" — así taller no lo confunde con algo urgente.
-  const renderItemParaRetirar = a => {
-    const fechaRef = a.retiradoAnticipado||a.fechaRetiro||a.fin;
-    // Si el mismo equipo ya figura en OTRO alquiler que arranca después de esta fecha,
-    // puede ser que taller ya lo retiró en la práctica y lo volvió a llevar —solo falta
-    // este click para cerrar el contrato viejo— PERO si ese otro alquiler todavía tiene
-    // entregaPendiente=true, significa que taller TODAVÍA NO lo entregó (el equipo puede
-    // seguir en el depósito o en camino), así que no hay que asumir que "ya está afuera".
-    const otroAlq = ALQUILERES.find(x=>x.id!==a.id && x.equipoId===a.equipoId && x.activo!==false && x.inicio>fechaRef);
-    const avisoOtro = !otroAlq ? '' : otroAlq.entregaPendiente
-      ? `<div style="font-size:.78rem;color:var(--txt2);margin-top:4px;padding-top:4px;border-top:1px dashed var(--border2)">ℹ️ Este equipo ya tiene otro alquiler cargado, con <b>${otroAlq.cliente}</b> desde ${fmtD2(otroAlq.inicio)}, pero todavía NO se marcó la entrega — puede seguir en el depósito. Confirmá antes de dar por retirado el contrato anterior.</div>`
-      : `<div style="font-size:.78rem;color:var(--txt2);margin-top:4px;padding-top:4px;border-top:1px dashed var(--border2)">ℹ️ Este equipo ya está afuera de nuevo, con <b>${otroAlq.cliente}</b> desde ${fmtD2(otroAlq.inicio)}. Seguramente ya lo retiraste — este botón es solo para cerrar el contrato anterior.</div>`;
-    return {avisoOtro};
-  };
-  const paraRetirarTodos = ALQUILERES.filter(a=>a.pickupPendiente);
-  const esParaHoy = a => a.retiradoAnticipado || !(a.fechaRetiro||a.fin) || (a.fechaRetiro||a.fin) <= hoyISO();
-  const retirarAhoraList = paraRetirarTodos.filter(esParaHoy).sort((a,b)=>(a.pickupPendienteDesde||'').localeCompare(b.pickupPendienteDesde||''));
-  const retirarDespuesList = paraRetirarTodos.filter(a=>!esParaHoy(a)).sort((a,b)=>(a.fechaRetiro||a.fin||'').localeCompare(b.fechaRetiro||b.fin||''));
-  document.getElementById('dc-badge-para-retirar').textContent=retirarAhoraList.length;
-  document.getElementById('dc-para-retirar').style.display = paraRetirarTodos.length ? 'block' : 'none';
-  document.getElementById('dash-para-retirar-container').innerHTML =
-    retirarAhoraList.map(a=>{
-      const {avisoOtro} = renderItemParaRetirar(a);
-      return `<div class="pago-item" style="border-color:var(--rojo)33;background:var(--rojo)08;cursor:pointer;margin-bottom:.5rem;flex-wrap:wrap" onclick="verDetalleAlq(${a.id})">
-      <div style="width:11px;height:11px;border-radius:50%;background:var(--rojo);flex-shrink:0"></div>
-      <div class="pago-info">
-        <div class="pago-concepto" style="font-size:1rem">${a.equipoNombre}</div>
-        <div class="pago-meta" style="font-size:.85rem;margin-top:3px">${a.cliente} · ${a.retiradoAnticipado?'Retiro anticipado '+fmtD2(a.retiradoAnticipado):'Retiro '+fmtD2(a.fechaRetiro||a.fin)+' '+(a.horaRetiro||'')}</div>
-        ${avisoOtro}
-      </div>
-      <button onclick="event.stopPropagation();marcarEquipoRetiradoFisico(${a.id})" class="btn-nuevo" style="padding:6px 10px;font-size:.75rem">Retirado</button>
-    </div>`;
-    }).join('') +
-    (retirarDespuesList.length ? `<div style="font-size:.76rem;color:var(--txt3);font-weight:700;margin:${retirarAhoraList.length?'.6rem':'0'} 0 .4rem">Agendados para más adelante — todavía NO ir</div>` : '') +
-    retirarDespuesList.map(a=>{
-      const {avisoOtro} = renderItemParaRetirar(a);
-      return `<div class="pago-item" style="border-color:var(--border2);background:var(--bg2);cursor:pointer;margin-bottom:.5rem;flex-wrap:wrap;opacity:.85" onclick="verDetalleAlq(${a.id})">
-      <div style="width:11px;height:11px;border-radius:50%;background:var(--txt3);flex-shrink:0"></div>
-      <div class="pago-info">
-        <div class="pago-concepto" style="font-size:1rem">${a.equipoNombre}</div>
-        <div class="pago-meta" style="font-size:.9rem;margin-top:3px;font-weight:700;color:var(--txt)">${a.cliente} · Retiro ${fmtD2(a.fechaRetiro||a.fin)}${a.horaRetiro?' '+a.horaRetiro:''}</div>
-        <div style="font-size:.75rem;color:var(--txt3);margin-top:2px">Todavía no es el día — no mandar el camión</div>
-        ${avisoOtro}
-      </div>
-      <button onclick="event.stopPropagation();marcarEquipoRetiradoFisico(${a.id})" class="btn-lim" style="padding:6px 10px;font-size:.75rem">Retirado</button>
-    </div>`;
-    }).join('');
+  // alcanzaba para que apareciera acá como si fuera "andá ahora". Primero se probó
+  // mostrarlo igual pero separado en dos grupos ("hoy" / "más adelante"), pero Mateo lo
+  // sacó: lo agendado para más adelante ya se ve en "Salen esta semana y la próxima", y
+  // repetirlo acá era de más. Ahora, si está confirmado (pickupPendiente) pero la fecha
+  // de retiro todavía no llegó, directamente NO aparece en este cartel — se sigue
+  // guardando como confirmado (para no tener que volver a preguntarle al cliente), pero
+  // solo se muestra a taller el día que realmente corresponde, cuando ya hay que ir.
+  const paraRetirarList=ALQUILERES.filter(a=>a.pickupPendiente && retiroEsParaHoyOAntes(a)).sort((a,b)=>(a.pickupPendienteDesde||'').localeCompare(b.pickupPendienteDesde||''));
+  document.getElementById('dc-badge-para-retirar').textContent=paraRetirarList.length;
+  document.getElementById('dc-para-retirar').style.display = paraRetirarList.length ? 'block' : 'none';
+  document.getElementById('dash-para-retirar-container').innerHTML = paraRetirarList.length
+    ? paraRetirarList.map(a=>{
+        const fechaRef = a.retiradoAnticipado||a.fechaRetiro||a.fin;
+        // Si el mismo equipo ya figura en OTRO alquiler que arranca después de esta fecha,
+        // puede ser que taller ya lo retiró en la práctica y lo volvió a llevar —solo falta
+        // este click para cerrar el contrato viejo— PERO si ese otro alquiler todavía tiene
+        // entregaPendiente=true, significa que taller TODAVÍA NO lo entregó (el equipo puede
+        // seguir en el depósito o en camino), así que no hay que asumir que "ya está afuera".
+        const otroAlq = ALQUILERES.find(x=>x.id!==a.id && x.equipoId===a.equipoId && x.activo!==false && x.inicio>fechaRef);
+        const avisoOtro = !otroAlq ? '' : otroAlq.entregaPendiente
+          ? `<div style="font-size:.78rem;color:var(--txt2);margin-top:4px;padding-top:4px;border-top:1px dashed var(--border2)">ℹ️ Este equipo ya tiene otro alquiler cargado, con <b>${otroAlq.cliente}</b> desde ${fmtD2(otroAlq.inicio)}, pero todavía NO se marcó la entrega — puede seguir en el depósito. Confirmá antes de dar por retirado el contrato anterior.</div>`
+          : `<div style="font-size:.78rem;color:var(--txt2);margin-top:4px;padding-top:4px;border-top:1px dashed var(--border2)">ℹ️ Este equipo ya está afuera de nuevo, con <b>${otroAlq.cliente}</b> desde ${fmtD2(otroAlq.inicio)}. Seguramente ya lo retiraste — este botón es solo para cerrar el contrato anterior.</div>`;
+        // Mateo, 16/12/26: "quiero que taller marque un visto así yo desde donde esté
+        // puedo chequear que vieron la info" — el botón "Visto" es solo para taller (es
+        // quien tiene que confirmar que se enteró); a oficina, en vez del botón, se le
+        // muestra si ya lo vieron o no, para poder chequearlo a distancia.
+        const vistoInfo = a.retiroVistoPor
+          ? `<div style="font-size:.74rem;color:var(--verde);margin-top:3px">✓ Visto por ${a.retiroVistoPor}${a.retiroVistoFecha?' · '+new Date(a.retiroVistoFecha).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'}):''}</div>`
+          : (ROL_ACTUAL==='taller' ? '' : `<div style="font-size:.74rem;color:var(--rojo);margin-top:3px">Todavía no lo vieron en taller</div>`);
+        const botonVisto = (ROL_ACTUAL==='taller' && !a.retiroVistoPor)
+          ? `<button onclick="event.stopPropagation();marcarRetiroVisto(${a.id})" class="btn-lim" style="padding:6px 10px;font-size:.75rem">Visto</button>`
+          : '';
+        return `<div class="pago-item" style="border-color:var(--rojo)33;background:var(--rojo)08;cursor:pointer;margin-bottom:.5rem;flex-wrap:wrap" onclick="verDetalleAlq(${a.id})">
+        <div style="width:11px;height:11px;border-radius:50%;background:var(--rojo);flex-shrink:0"></div>
+        <div class="pago-info">
+          <div class="pago-concepto" style="font-size:1rem">${a.equipoNombre}</div>
+          <div class="pago-meta" style="font-size:.85rem;margin-top:3px">${a.cliente} · ${a.retiradoAnticipado?'Retiro anticipado '+fmtD2(a.retiradoAnticipado):'Retiro '+fmtD2(a.fechaRetiro||a.fin)+' '+(a.horaRetiro||'')}</div>
+          ${vistoInfo}
+          ${avisoOtro}
+        </div>
+        ${botonVisto}<button onclick="event.stopPropagation();marcarEquipoRetiradoFisico(${a.id})" class="btn-nuevo" style="padding:6px 10px;font-size:.75rem">Retirado</button>
+      </div>`;
+      }).join('')
+    : '';
 
   // Equipos que vuelven hoy: alquileres con fecha de retiro confirmada para hoy (contrato
   // ya cerrado, no abierto, y todavía no se marcó retiro anticipado). Se ordenan por hora de
@@ -22642,9 +22665,24 @@ async function avisarTallerRetiro(id){
   a.retiroFisicoFecha=null;
   a.retiroFisicoHora=null;
   a.retiroFisicoPor=null;
+  // Mateo, 16/12/26: "visto" es por ciclo de retiro, no para siempre — si ya se había
+  // marcado en un retiro anterior de este mismo alquiler, no puede seguir valiendo acá.
+  a.retiroVistoPor=null;
+  a.retiroVistoFecha=null;
   marcarAccionUndo(`Avisar a taller retiro de "${a.equipoNombre}" — cliente ${a.cliente}`, 'alquileres');
   guardar(); refrescarDetalleAlqSiAbierto(id); renderAlq(); renderDashboard(); renderEq(); renderCal(); renderFacturacion();
   alert('Avisado. Va a aparecer en "Para retirar" en el Dashboard hasta que taller lo marque como retirado.');
+}
+
+// Mateo, 16/12/26: "quiero que taller marque un 'visto' así yo desde donde esté puedo
+// chequear que vieron la info" — distinto de marcarEquipoRetiradoFisico: eso es "ya lo
+// retiramos físicamente", esto es solo "me enteré, lo tengo pendiente" — sirve para que
+// oficina sepa que el aviso llegó, aunque el camión todavía no haya salido.
+async function marcarRetiroVisto(id){
+  const a=ALQUILERES.find(x=>x.id===id); if(!a || a.retiroVistoPor) return;
+  a.retiroVistoPor = (ROL_ACTUAL==='taller' ? TALLER_RESPONSABLE : nombreUsuarioActual()) || 'Taller';
+  a.retiroVistoFecha = Date.now();
+  guardar(); refrescarDetalleAlqSiAbierto(id); renderDashboard();
 }
 
 // Paso previo de confirmación pedido por Mateo el 7/12/26 (ver nota arriba de
@@ -22667,6 +22705,9 @@ async function confirmarRetiroConCliente(id){
   a.pickupPendienteDesde=a.retiroAConfirmarDesde;
   a.retiroAConfirmarDesde=null;
   a.pickupPendientePor = nombreUsuarioActual() || '';
+  // Mismo motivo que en avisarTallerRetiro: "visto" es por ciclo, no queda de un retiro anterior.
+  a.retiroVistoPor=null;
+  a.retiroVistoFecha=null;
   marcarAccionUndo(`Confirmar retiro con cliente de "${a.equipoNombre}" — ${a.cliente}`, 'alquileres');
   guardar(); refrescarDetalleAlqSiAbierto(id); renderAlq(); renderDashboard(); renderEq(); renderCal(); renderFacturacion();
   alert('Confirmado. Ahora sí va a aparecer en "Para retirar" para que taller lo vaya a buscar.');
@@ -22944,6 +22985,13 @@ async function marcarEquipoRetiradoFisico(id){
       {si:'Sí, usar Retiro anticipado', no:'No — fue un error, cancelar'});
     if(seguir) marcarRetiroAnticipado(id);
     return;
+  }
+  // Si taller lo retiró sin haber tocado antes "Visto" (ver marcarRetiroVisto), que
+  // quede igual registrado que se enteró — evita que oficina vea "todavía no lo vieron"
+  // en un alquiler que ya está cerrado.
+  if(!a.retiroVistoPor){
+    a.retiroVistoPor = (ROL_ACTUAL==='taller' ? TALLER_RESPONSABLE : nombreUsuarioActual()) || 'Taller';
+    a.retiroVistoFecha = Date.now();
   }
   a.pickupPendiente=false;
   a.pickupPendientePor=null;   // el pendiente se cerro: ya no hay quien lo aviso
