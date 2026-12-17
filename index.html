@@ -1846,6 +1846,7 @@ if ('serviceWorker' in navigator) {
             <button class="rb" id="cot2-rb-sin" onclick="setFlete2Cot('sin')">Sin flete</button>
             <button class="rb" id="cot2-rb-alej" onclick="setFlete2Cot('alejandro')">Alejandro</button>
             <button class="rb" id="cot2-rb-rosso" onclick="setFlete2Cot('rosso')">Rosso</button>
+            <button class="rb" id="cot2-rb-zapater" onclick="setFlete2Cot('zapater')">Zapater</button>
             <button class="rb" id="cot2-rb-otro" onclick="setFlete2Cot('otro')">Otro</button>
           </div>
           <div id="cot2-pesada-aviso" style="display:none;font-size:.75rem;color:var(--azul);margin-bottom:8px;background:rgba(30,136,229,.1);border-radius:6px;padding:5px 10px;">⚠ Máquina pesada — flete con Rosso o Zapater, no con Alejandro</div>
@@ -1883,6 +1884,32 @@ if ('serviceWorker' in navigator) {
               <input type="number" id="cot2-rosso-km-val" min="1" placeholder="ej: 45" onchange="cotizar()" oninput="marcarKmTocadosAManoCot2()" style="margin-bottom:6px">
               <div id="cot2-km-sugerido" style="display:none;font-size:.76rem;color:var(--verde);font-weight:700;margin-top:5px"></div>
               <div id="cot2-rosso-km-desglose" style="display:none;font-size:.75rem;color:var(--txt2);background:var(--bg3);border-radius:7px;padding:.5rem .7rem;line-height:1.8;margin-top:4px;"></div>
+            </div>
+          </div>
+          <div id="cot2-f-zapater" style="display:none">
+            <div class="row2" style="margin-bottom:8px">
+              <div><label class="flabel">Tipo máquina (automático)</label>
+                <select id="cot2-zapater-tipo" onchange="updateZapaterDest2Cot()" disabled>
+                  <option value="liviana">Liviana</option>
+                  <option value="pesada">Pesada</option>
+                </select>
+              </div>
+              <div><label class="flabel">Modalidad</label>
+                <select id="cot2-zapater-modo" onchange="toggleZapaterModo2()">
+                  <option value="fijo">Precio fijo</option>
+                  <option value="km">Por km</option>
+                </select>
+              </div>
+            </div>
+            <div id="cot2-zapater-fijo">
+              <label class="flabel">Destino</label>
+              <select id="cot2-zapater-dest" onchange="cotizar()"><option value="">Seleccioná destino</option></select>
+            </div>
+            <div id="cot2-zapater-km" style="display:none;margin-top:6px">
+              <label class="flabel">Kilómetros según Google Maps (solo un tramo — ida)</label>
+              <input type="number" id="cot2-zapater-km-val" min="1" placeholder="ej: 45" onchange="cotizar()" oninput="marcarKmTocadosAManoCotZapater2()" style="margin-bottom:6px">
+              <div id="cot2-km-sugerido-zapater" style="display:none;font-size:.76rem;color:var(--verde);font-weight:700;margin-top:5px"></div>
+              <div id="cot2-zapater-km-desglose" style="display:none;font-size:.75rem;color:var(--txt2);background:var(--bg3);border-radius:7px;padding:.5rem .7rem;line-height:1.8;margin-top:4px;"></div>
             </div>
           </div>
           <div id="cot2-f-otro" style="display:none">
@@ -9974,15 +10001,20 @@ function setFlete2Cot(m){
   const esPesadaGrupo2 = equiposGrupoCot(2).some(t=>PESADAS.includes(t));
   if(m==='alejandro' && esPesadaGrupo2) return;
   cotFleteMode2 = m;
-  ['sin','alej','rosso','otro'].forEach(x=>document.getElementById('cot2-rb-'+x).classList.remove('sel'));
-  document.getElementById('cot2-rb-'+{sin:'sin',alejandro:'alej',rosso:'rosso',otro:'otro'}[m]).classList.add('sel');
+  ['sin','alej','rosso','zapater','otro'].forEach(x=>document.getElementById('cot2-rb-'+x).classList.remove('sel'));
+  document.getElementById('cot2-rb-'+{sin:'sin',alejandro:'alej',rosso:'rosso',zapater:'zapater',otro:'otro'}[m]).classList.add('sel');
   document.getElementById('cot2-f-alej').style.display = m==='alejandro'?'block':'none';
   document.getElementById('cot2-f-rosso').style.display = m==='rosso'?'block':'none';
+  document.getElementById('cot2-f-zapater').style.display = m==='zapater'?'block':'none';
   document.getElementById('cot2-f-otro').style.display = m==='otro'?'block':'none';
   document.getElementById('cot2-localidad-box').style.display = m==='sin'?'none':'block';
   if(m==='rosso'){
     aplicarTipoRosso('cot2-rosso-tipo', equiposGrupoCot(2));
     updateRossoDest2Cot();
+  }
+  if(m==='zapater'){
+    aplicarTipoRosso('cot2-zapater-tipo', equiposGrupoCot(2));
+    updateZapaterDest2Cot();
   }
   cotizar();
 }
@@ -9995,6 +10027,44 @@ function toggleRossoModo2(){
 }
 function updateRossoDest2Cot(){
   poblarRossoSelect('cot2-rosso-dest','cot2-rosso-tipo');
+  cotizar();
+}
+// Mismo mecanismo que toggleRossoModo2/updateRossoDest2Cot, para Zapater en el Flete 2.
+function toggleZapaterModo2(){
+  const km=document.getElementById('cot2-zapater-modo').value==='km';
+  document.getElementById('cot2-zapater-fijo').style.display=km?'none':'block';
+  document.getElementById('cot2-zapater-km').style.display=km?'block':'none';
+  if(km) sugerirKmPorLocalidadCotZapater2();
+  cotizar();
+}
+function updateZapaterDest2Cot(){
+  poblarZapaterSelect('cot2-zapater-dest','cot2-zapater-tipo');
+  cotizar();
+}
+let kmTocadosAManoCotZapater2 = false;
+function marcarKmTocadosAManoCotZapater2(){
+  kmTocadosAManoCotZapater2 = true;
+  const av=document.getElementById('cot2-km-sugerido-zapater');
+  if(av) av.style.display='none';
+}
+function sugerirKmPorLocalidadCotZapater2(){
+  const aviso = document.getElementById('cot2-km-sugerido-zapater');
+  const campoKm = document.getElementById('cot2-zapater-km-val');
+  if(!aviso || !campoKm) return;
+  const esPorKm = cotFleteMode2==='zapater' && document.getElementById('cot2-zapater-modo').value==='km';
+  if(!esPorKm){ aviso.style.display='none'; return; }
+  const loc = document.getElementById('cot2-localidad').value;
+  const km = kmGuardadosDe(loc);
+  if(!km){ aviso.style.display='none'; return; }
+  if(kmTocadosAManoCotZapater2 && campoKm.value && parseFloat(campoKm.value)!==km){
+    aviso.innerHTML = `<span style="color:var(--txt2);font-weight:400">La última vez a ${DESTINOS_KM[claveDestino(loc)].nombre} fueron <b>${km} km</b>.</span>`;
+    aviso.style.display='block';
+    return;
+  }
+  campoKm.value = km;
+  const usos = DESTINOS_KM[claveDestino(loc)].usos||1;
+  aviso.innerHTML = `✓ ${km} km — como la${usos>1?'s '+usos+' veces':' vez'} anterior${usos>1?'es':''} a ${DESTINOS_KM[claveDestino(loc)].nombre}. Cambialo si este viaje es distinto.`;
+  aviso.style.display='block';
   cotizar();
 }
 function autocompletarLocalidadCot2(sel){
@@ -10530,6 +10600,35 @@ function cotizar(){
         const dsd2=document.getElementById('cot2-rosso-km-desglose');
         if(dsd2){ dsd2.innerHTML=desg2; dsd2.style.display='block'; }
       }
+    } else if(cotFleteMode2==='zapater'){
+      fTransportista2='Zapater';
+      const modoZ2=document.getElementById('cot2-zapater-modo').value;
+      if(modoZ2==='fijo'){
+        const destZ2=document.getElementById('cot2-zapater-dest').value;
+        if(!destZ2){document.getElementById('res-card').style.display='none';return;}
+        fVal2=parseInt(destZ2)||0;
+        fLabel2='Flete Zapater: '+document.getElementById('cot2-zapater-dest').options[document.getElementById('cot2-zapater-dest').selectedIndex].text;
+        const dsdFijoZ2=document.getElementById('cot2-zapater-km-desglose'); if(dsdFijoZ2) dsdFijoZ2.style.display='none';
+      } else {
+        const kmInputZ2=parseFloat(document.getElementById('cot2-zapater-km-val').value)||0;
+        const tipoKmZ2=document.getElementById('cot2-zapater-tipo').value;
+        const localidadKmZ2=(document.getElementById('cot2-localidad').value||'').trim();
+        const tkmZ2=tipoKmZ2==='pesada'?fleteKmParam('zapaterPesada'):fleteKmParam('zapaterLiviana');
+        if(!kmInputZ2){document.getElementById('res-card').style.display='none';return;}
+        const kmTotalZ2=(kmInputZ2+fleteKmParam('kmExtra'))*2;
+        const sinRecargoZ2=kmTotalZ2*tkmZ2;
+        const conRecargoZ2=sinRecargoZ2*(1+fleteKmParam('recargo')/100);
+        fVal2=Math.round(conRecargoZ2);
+        fLabel2=localidadKmZ2?`Flete Zapater: ${localidadKmZ2}`:`Flete Zapater por km (${tipoKmZ2})`;
+        const desgZ2 = esTallerVista()
+          ? `Traslado ida y vuelta: <strong>${fmt(fVal2)}</strong>`
+          : `Google Maps: ${kmInputZ2} km (un tramo) → total: ${kmTotalZ2} km (ida y vuelta + ${fleteKmParam('kmExtra')} km extra c/tramo)<br>`+
+            `${kmTotalZ2} km × ${fmt(tkmZ2)}/km = ${fmt(sinRecargoZ2)}<br>`+
+            `Recargo ${fleteKmParam('recargo')}%: ${fmt(conRecargoZ2-sinRecargoZ2)}<br>`+
+            `<strong>= ${fmt(fVal2)}</strong>`;
+        const dsdZ2=document.getElementById('cot2-zapater-km-desglose');
+        if(dsdZ2){ dsdZ2.innerHTML=desgZ2; dsdZ2.style.display='block'; }
+      }
     } else if(cotFleteMode2==='otro'){
       const nombre2=document.getElementById('cot2-otro-nombre').value.trim()||'Otro fletero';
       fVal2=parseFloat(document.getElementById('cot2-otro-valor').value)||0;
@@ -10653,6 +10752,8 @@ function cotizar(){
     flete2Activo: cotFlete2Activo, fleteMode2: cotFleteMode2, fVal2, fLabel2, fTransportista2,
     rossoModo2: cotFleteMode2==='rosso'?document.getElementById('cot2-rosso-modo').value:'',
     rossoKm2: cotFleteMode2==='rosso'?parseFloat(document.getElementById('cot2-rosso-km-val').value)||0:0,
+    zapaterModo2: cotFleteMode2==='zapater'?document.getElementById('cot2-zapater-modo').value:'',
+    zapaterKm2: cotFleteMode2==='zapater'?parseFloat(document.getElementById('cot2-zapater-km-val').value)||0:0,
     localidad2: cotFlete2Activo && cotFleteMode2!=='sin' ? (document.getElementById('cot2-localidad').value||'').trim() : '',
     otroNombre2: cotFleteMode2==='otro'?document.getElementById('cot2-otro-nombre').value.trim():'',
     usdValor: document.getElementById('cot-usd-check').checked ? (parseFloat(document.getElementById('cot-usd-valor').value)||0) : 0,
@@ -10867,22 +10968,22 @@ function limpiar(){
   // flete, pero el select de destino seguia con el de la cotizacion anterior. En la
   // siguiente, al volver a tocar "Alejandro" o "Rosso", aparecia el destino viejo ya
   // elegido y su precio cargado, como si lo hubiese puesto el usuario.
-  ['alej-dest','rosso-dest','zapater-dest','alej-dest-liviano','cot2-alej-dest','cot2-rosso-dest'].forEach(id=>{
+  ['alej-dest','rosso-dest','zapater-dest','alej-dest-liviano','cot2-alej-dest','cot2-rosso-dest','cot2-zapater-dest'].forEach(id=>{
     const el=document.getElementById(id); if(el) el.value='';
   });
-  ['rosso-modo','zapater-modo','cot2-rosso-modo'].forEach(id=>{
+  ['rosso-modo','zapater-modo','cot2-rosso-modo','cot2-zapater-modo'].forEach(id=>{
     const el=document.getElementById(id); if(el) el.value='fijo';
   });
-  ['rosso-fijo','zapater-fijo','cot2-rosso-fijo'].forEach(id=>{
+  ['rosso-fijo','zapater-fijo','cot2-rosso-fijo','cot2-zapater-fijo'].forEach(id=>{
     const el=document.getElementById(id); if(el) el.style.display='block';
   });
-  ['rosso-km','zapater-km','cot2-rosso-km'].forEach(id=>{
+  ['rosso-km','zapater-km','cot2-rosso-km','cot2-zapater-km'].forEach(id=>{
     const el=document.getElementById(id); if(el) el.style.display='none';
   });
-  ['rosso-km-val','zapater-km-val','cot2-rosso-km-val','cot-extra-concepto','cot-extra-monto'].forEach(id=>{
+  ['rosso-km-val','zapater-km-val','cot2-rosso-km-val','cot2-zapater-km-val','cot-extra-concepto','cot-extra-monto'].forEach(id=>{
     const el=document.getElementById(id); if(el) el.value='';
   });
-  ['rosso-km-desglose','zapater-km-desglose','cot2-rosso-km-desglose'].forEach(id=>{
+  ['rosso-km-desglose','zapater-km-desglose','cot2-rosso-km-desglose','cot2-zapater-km-desglose'].forEach(id=>{
     const el=document.getElementById(id); if(el){ el.style.display='none'; el.innerHTML=''; }
   });
 
@@ -12744,6 +12845,7 @@ function poblarSelectsFlete(){
   poblarRossoSelect('alq-rosso-dest','alq-rosso-tipo');
   poblarRossoSelect('alq2-rosso-dest','alq2-rosso-tipo');
   poblarRossoSelect('cot2-rosso-dest','cot2-rosso-tipo');
+  poblarZapaterSelect('cot2-zapater-dest','cot2-zapater-tipo');
 }
 function setFleteOverride(grupo, tipoOClave, clave, val, input){
   const v = sinMiles(val);
@@ -16952,6 +17054,11 @@ function cargarPresupuestoEnCotizador(c, presupId){
       toggleRossoModo2();
       if(c.rossoModo2==='km' && c.rossoKm2) document.getElementById('cot2-rosso-km-val').value=c.rossoKm2;
       if(c.rossoModo2==='fijo' && c.fVal2){ const s2=document.getElementById('cot2-rosso-dest'); for(const o of s2.options){ if(parseInt(o.value)===c.fVal2){ s2.value=o.value; break; } } }
+    } else if(c.fleteMode2==='zapater'){
+      if(c.zapaterModo2) document.getElementById('cot2-zapater-modo').value=c.zapaterModo2;
+      toggleZapaterModo2();
+      if(c.zapaterModo2==='km' && c.zapaterKm2) document.getElementById('cot2-zapater-km-val').value=c.zapaterKm2;
+      if(c.zapaterModo2==='fijo' && c.fVal2){ const s2=document.getElementById('cot2-zapater-dest'); for(const o of s2.options){ if(parseInt(o.value)===c.fVal2){ s2.value=o.value; break; } } }
     } else if(c.fleteMode2==='otro'){
       document.getElementById('cot2-otro-nombre').value = c.otroNombre2||c.fTransportista2||'';
       document.getElementById('cot2-otro-valor').value = c.fVal2||'';
