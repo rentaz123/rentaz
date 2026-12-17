@@ -10265,15 +10265,16 @@ function actualizarFleteExtraCampo(i, campo, val){
 function fleteValorExtra(it){
   const f=it.fleteCfg;
   if(!f || f.modo==='sin') return {val:0, label:'', incompleto:false};
+  // Mateo, 17/12/26: "no quiero que salga lo del flete zapatero" — al cliente nunca se
+  // le dice CON QUIÉN va el traslado (ni Alejandro, ni Rosso, ni Zapater, ni el nombre
+  // de "Otro"), solo el destino. Mismo texto que usa siempre el equipo principal.
   if(f.modo==='otro'){
-    const nombre=(f.otroNombre||'').trim()||'Otro fletero';
-    return {val:f.otroMonto||0, label:'Traslado — '+nombre, incompleto:false};
+    return {val:f.otroMonto||0, label:'Traslado ida y vuelta', incompleto:false};
   }
-  const nombreFletero = f.modo==='alejandro'?'Alejandro':f.modo==='rosso'?'Rosso':'Zapater';
   const valStr = f.modo==='alejandro'?f.alejDest : f.modo==='rosso'?f.rossoDest : f.zapaterDest;
   if(!valStr) return {val:0, label:'', incompleto:true};
   const destino=nombreDestinoDesdeValue(valStr);
-  return {val:parseInt(valStr)||0, label:`Traslado ${nombreFletero} ${destino}`, incompleto:false};
+  return {val:parseInt(valStr)||0, label:'Traslado ida y vuelta '+destino, incompleto:false};
 }
 // Migra un equipo adicional de un presupuesto GUARDADO ANTES del 17/12/26 (cuando el
 // flete de los equipos adicionales era compartido — "Flete 2", uno solo para todos los
