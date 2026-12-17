@@ -1598,7 +1598,7 @@ if ('serviceWorker' in navigator) {
         <div style="display:flex;flex-direction:column;gap:.6rem">
           <select id="cot-eq" onchange="onEqChange()">
             <option value="">— Seleccioná el equipo —</option>
-            <option value="autoelevador">Autoelevador 4,5m</option>
+            <option value="autoelevador">Autoelevador 4,5m — PESADA</option>
             <option value="mls15">Marketlift S-15 (6m)</option>
             <option value="alo60">Alo 60 Mini Plus (6m)</option>
             <option value="mls19">Marketlift S-19 (8m)</option>
@@ -1607,7 +1607,7 @@ if ('serviceWorker' in navigator) {
             <option value="jlg">JLG ES (10m)</option>
             <option value="genie3246">Genie GS-3246 (12m)</option>
             <option value="alo140w">Alo 140W (14m)</option>
-            <option value="alo160w">Alo 160W (16m)</option>
+            <option value="alo160w">Alo 160W (16m) — PESADA</option>
             <option value="haulotte">Haulotte H18XS (18m) — PESADA</option>
             <option value="snorkel">Brazo Snorkel (16m) — PESADA</option>
             <option value="alo140e">Alo 140E 4x4 (14m) — PESADA</option>
@@ -1675,7 +1675,7 @@ if ('serviceWorker' in navigator) {
             <div style="display:flex;gap:6px">
               <select id="cot-eq-extra" style="flex:1">
                 <option value="">— Seleccioná otro equipo —</option>
-                <option value="autoelevador">Autoelevador 4,5m</option>
+                <option value="autoelevador">Autoelevador 4,5m — PESADA</option>
                 <option value="mls15">Marketlift S-15 (6m)</option>
                 <option value="alo60">Alo 60 Mini Plus (6m)</option>
                 <option value="mls19">Marketlift S-19 (8m)</option>
@@ -1684,7 +1684,7 @@ if ('serviceWorker' in navigator) {
                 <option value="jlg">JLG ES (10m)</option>
                 <option value="genie3246">Genie GS-3246 (12m)</option>
                 <option value="alo140w">Alo 140W (14m)</option>
-                <option value="alo160w">Alo 160W (16m)</option>
+                <option value="alo160w">Alo 160W (16m) — PESADA</option>
                 <option value="haulotte">Haulotte H18XS (18m) — PESADA</option>
                 <option value="snorkel">Brazo Snorkel (16m) — PESADA</option>
                 <option value="alo140e">Alo 140E 4x4 (14m) — PESADA</option>
@@ -9748,6 +9748,25 @@ function fmtFechaPDFLarga(str){ if(!str)return''; const meses=['Enero','Febrero'
 
 // ── PESADA / FLETE ────────────────────────────────────────────
 const PESADAS=['haulotte','snorkel','alo140e'];
+// Mateo, 17/12/26: "solo en Zapater, eh, Rosso no" — el Alo 160W y el Autoelevador
+// cotizan como pesada PERO SOLO CON ZAPATER (cobra distinto según el equipo). Para
+// Rosso, Alejandro, el cambio de equipo, etc. siguen siendo livianas como siempre.
+const PESADAS_ZAPATER=[...PESADAS,'alo160w','autoelevador'];
+function hayPesadaEnGrupoZapater(tipos){
+  return (tipos||[]).filter(Boolean).some(t=>PESADAS_ZAPATER.includes(t));
+}
+function zapaterCobraComoPesada(tipos){
+  const t=(tipos||[]).filter(Boolean);
+  return hayPesadaEnGrupoZapater(t) || t.length>=2;
+}
+// Igual que aplicarTipoRosso, pero con la lista de pesadas propia de Zapater.
+function aplicarTipoZapater(selId, tipos){
+  const rt=document.getElementById(selId);
+  if(!rt) return;
+  const t=(tipos||[]).filter(Boolean);
+  rt.value = zapaterCobraComoPesada(t) ? 'pesada' : 'liviana';
+  rt.disabled = hayPesadaEnGrupoZapater(t) || t.length<2;
+}
 
 /* ── DOS MÁQUINAS EN EL MISMO VIAJE ─────────────────────────────────────────
    Rosso cobra por CAMIÓN, no por máquina. Cuando salen dos juntas en el mismo
@@ -9817,10 +9836,12 @@ function tiposEnCotizacionActual(){
 // cotización. En ese caso el pesado viaja SIEMPRE con Rosso (sea local o fuera de la
 // ciudad) y el liviano con Alejandro — se muestran y suman los dos fletes por separado.
 function esMixtaCot(){
-  const tipos=tiposEnCotizacionActual();
-  const hayPesada=tipos.some(t=>PESADAS.includes(t));
-  const hayLiviana=tipos.some(t=>!PESADAS.includes(t));
-  return hayPesada && hayLiviana;
+  // Mateo, 17/12/26: este atajo automático (pesado siempre con Rosso, liviano siempre
+  // con Alejandro, sin poder elegir) queda retirado — ahora CADA equipo adicional tiene
+  // su propio selector de flete automáticamente (ver renderEquiposExtraCot), que cubre
+  // este caso y cualquier otro con control total. Se deja la función en false (en vez
+  // de borrar todo el código de "mixta") para no tocar de más.
+  return false;
 }
 
 /* ── SI YA HAY UN "FLETE 2" CARGADO A MANO, LO MIXTO NO APLICA ──────────────
@@ -9857,33 +9878,13 @@ function actualizarUIFlete(){
   avisoG1.style.display = (!mixta && txtG1)?'block':'none';
   document.getElementById('rb-alej').style.display = (!mixta && esPesadaGrupo1)?'none':'';
 
-  // Botón para activar un segundo flete: solo tiene sentido si hay más de un equipo en la
-  // cotización (principal + al menos un extra).
+  // Mateo, 17/12/26: el viejo "+ Agregar un segundo flete" (Flete 1 / Flete 2 compartido
+  // entre equipos) queda retirado — cada equipo adicional ya trae su propio flete solo,
+  // automáticamente (ver renderEquiposExtraCot). Este botón/bloque queda oculto siempre.
   const toggleBox = document.getElementById('cot-flete2-toggle-box');
-  if(toggleBox) toggleBox.style.display = (cotEquiposExtra.length>0 && !cotFlete2Activo) ? 'block' : 'none';
-  if(!cotEquiposExtra.length && cotFlete2Activo){
-    // Sin equipos extra, el segundo flete deja de tener sentido — se apaga solo.
-    cotFlete2Activo=false; cotFleteMode2=null;
-    const box=document.getElementById('cot-flete2-box'); if(box) box.style.display='none';
-  }
-  // Sincronizar aviso de "pesada" y tipo de Rosso del Flete 2 con sus propios equipos.
-  const rbAlej2=document.getElementById('cot2-rb-alej');
-  if(rbAlej2){
-    const tiposG2 = equiposGrupoCot(2);
-    const esPesadaGrupo2 = hayPesadaEnGrupo(tiposG2);
-    rbAlej2.style.display = esPesadaGrupo2?'none':'';
-    const avisoG2 = document.getElementById('cot2-pesada-aviso');
-    const txtG2 = avisoPesadaTxt(tiposG2);
-    avisoG2.textContent = txtG2;
-    avisoG2.style.display = txtG2?'block':'none';
-    if(esPesadaGrupo2 && cotFleteMode2==='alejandro'){
-      cotFleteMode2=null;
-      ['sin','alej','rosso','otro'].forEach(x=>document.getElementById('cot2-rb-'+x).classList.remove('sel'));
-      document.getElementById('cot2-f-alej').style.display='none';
-    }
-    aplicarTipoRosso('cot2-rosso-tipo', tiposG2);
-    if(cotFleteMode2==='rosso') updateRossoDest2Cot();
-  }
+  if(toggleBox) toggleBox.style.display = 'none';
+  const flete2Box = document.getElementById('cot-flete2-box');
+  if(flete2Box) flete2Box.style.display = 'none';
 
   if(mixta){
     // El pesado siempre viaja con Rosso: forzamos ese estado y dejamos el bloque
@@ -9933,12 +9934,11 @@ function autocompletarLocalidadCot(sel){
 // siempre es parte del grupo 1; los equipos adicionales van a donde diga su fleteGrupo
 // (por defecto, grupo 1 también, hasta que se activa el Flete 2).
 function equiposGrupoCot(g){
-  if(g===1){
-    const tipos=[document.getElementById('cot-eq').value];
-    cotEquiposExtra.forEach(x=>{ if((x.fleteGrupo||1)===1) tipos.push(x.tipo); });
-    return tipos.filter(Boolean);
-  }
-  return cotEquiposExtra.filter(x=>x.fleteGrupo===2).map(x=>x.tipo);
+  // Mateo, 17/12/26: cada equipo adicional tiene ahora su PROPIO flete (ver
+  // renderEquiposExtraCot/fleteValorExtra) — ya no comparten "grupo" con el principal.
+  // El flete de arriba (Flete 1 / este selector) es solo del equipo principal.
+  if(g===1) return [document.getElementById('cot-eq').value].filter(Boolean);
+  return [];
 }
 
 function setFlete(m){
@@ -9957,7 +9957,7 @@ function setFlete(m){
     updateRossoDest();
   }
   if(m==='zapater'){
-    aplicarTipoRosso('zapater-tipo', equiposGrupoCot(1));
+    aplicarTipoZapater('zapater-tipo', equiposGrupoCot(1));
     updateZapaterDest();
   }
   cotizar();
@@ -10013,7 +10013,7 @@ function setFlete2Cot(m){
     updateRossoDest2Cot();
   }
   if(m==='zapater'){
-    aplicarTipoRosso('cot2-zapater-tipo', equiposGrupoCot(2));
+    aplicarTipoZapater('cot2-zapater-tipo', equiposGrupoCot(2));
     updateZapaterDest2Cot();
   }
   cotizar();
@@ -10175,7 +10175,9 @@ function agregarEquipoExtraCot(){
   const diasDefault=parseInt(document.getElementById('cot-dias').value)||1;
   // desde/hasta arrancan vacíos: son opcionales. Si se cargan, los días de ese equipo
   // salen de las fechas y el presupuesto aclara en qué fechas va. Ver fechasEquipoExtra.
-  cotEquiposExtra.push({tipo, dias:diasDefault, fleteGrupo:1, desde:'', hasta:''});
+  // Mateo, 17/12/26: cada equipo que se agrega trae su PROPIO flete automáticamente
+  // (fleteCfg, "Sin flete" por defecto) — ya no hay que activar nada aparte.
+  cotEquiposExtra.push({tipo, dias:diasDefault, desde:'', hasta:'', fleteCfg:{modo:'sin'}});
   sel.value='';
   renderEquiposExtraCot();
   actualizarUIFlete();
@@ -10223,10 +10225,71 @@ function actualizarFechaEquipoExtra(idx, campo, val){
   renderEquiposExtraCot();
   cotizar();
 }
-function onCotFleteGrupoChange(idx, val){
-  if(cotEquiposExtra[idx]) cotEquiposExtra[idx].fleteGrupo = parseInt(val)||1;
-  actualizarUIFlete();
+// De un value de destino ("260000", "260000b", "260000s") al nombre de la localidad.
+// Mismo formato que usan poblarAlejandroSelect/poblarRossoSelect/poblarZapaterSelect.
+function nombreDestinoDesdeValue(v){
+  const s=String(v||'');
+  if(s.endsWith('b')) return 'Bella Italia';
+  if(s.endsWith('s')) return 'Susana';
+  return 'Rafaela';
+}
+// Opciones <option> de destino a precio fijo para el flete propio de un equipo
+// adicional (Alejandro/Rosso/Zapater). "tipo" es 'liviana'/'pesada', ya resuelto a
+// partir del equipo mismo (acá no hace falta un selector aparte para eso).
+function opcionesDestinoExtra(transportista, tipo, seleccionado){
+  const fn = transportista==='alejandro' ? ((_,d)=>fleteAlejandro(d)) : transportista==='rosso' ? ((t,d)=>fleteRosso(t,d)) : ((t,d)=>fleteZapater(t,d));
+  const r=fn(tipo,'rafaela'), b=fn(tipo,'bellaItalia'), s=fn(tipo,'susana');
+  const opts=[{v:String(r),t:'Rafaela — '+fmt(r)},{v:String(b)+'b',t:'Bella Italia — '+fmt(b)},{v:String(s)+'s',t:'Susana — '+fmt(s)}];
+  return '<option value="">Seleccioná destino</option>'+opts.map(o=>`<option value="${o.v}"${String(seleccionado)===o.v?' selected':''}>${o.t}</option>`).join('');
+}
+// Cambia el transportista del flete PROPIO de un equipo adicional (grupo i).
+function setFleteExtra(i, modo){
+  const it=cotEquiposExtra[i]; if(!it) return;
+  if(!it.fleteCfg) it.fleteCfg={modo:'sin'};
+  it.fleteCfg.modo=modo;
+  renderEquiposExtraCot();
   cotizar();
+}
+// Guarda un campo del flete propio de un equipo adicional (destino elegido, o nombre/
+// monto cuando el transportista es "Otro").
+function actualizarFleteExtraCampo(i, campo, val){
+  const it=cotEquiposExtra[i]; if(!it||!it.fleteCfg) return;
+  it.fleteCfg[campo] = campo==='otroMonto' ? (parseFloat(val)||0) : val;
+  cotizar();
+}
+/* Calcula el flete PROPIO de un equipo adicional a partir de su fleteCfg. Reemplaza al
+   viejo esquema "Flete 1 / Flete 2" (un solo flete manual compartido entre equipos): acá
+   CADA equipo adicional tiene su propio selector, así que no hace falta elegir "con
+   cuál va" — simplemente ES el suyo. (Mateo, 17/12/26, pedido explícito: "cargo un
+   equipo y automáticamente abajo tiene que seguir el flete de ESE equipo".) */
+function fleteValorExtra(it){
+  const f=it.fleteCfg;
+  if(!f || f.modo==='sin') return {val:0, label:'', incompleto:false};
+  if(f.modo==='otro'){
+    const nombre=(f.otroNombre||'').trim()||'Otro fletero';
+    return {val:f.otroMonto||0, label:'Traslado — '+nombre, incompleto:false};
+  }
+  const nombreFletero = f.modo==='alejandro'?'Alejandro':f.modo==='rosso'?'Rosso':'Zapater';
+  const valStr = f.modo==='alejandro'?f.alejDest : f.modo==='rosso'?f.rossoDest : f.zapaterDest;
+  if(!valStr) return {val:0, label:'', incompleto:true};
+  const destino=nombreDestinoDesdeValue(valStr);
+  return {val:parseInt(valStr)||0, label:`Traslado ${nombreFletero} ${destino}`, incompleto:false};
+}
+// Migra un equipo adicional de un presupuesto GUARDADO ANTES del 17/12/26 (cuando el
+// flete de los equipos adicionales era compartido — "Flete 2", uno solo para todos los
+// que estuvieran en el grupo 2) al nuevo esquema de flete propio por equipo. Es una
+// aproximación (no guardaba "por km", solo precio fijo) pero evita perder del todo el
+// flete de una cotización vieja al reabrirla.
+function migrarFleteCfgViejo(x, c){
+  if((x.fleteGrupo||1)!==2 || !c.fleteMode2 || c.fleteMode2==='sin') return {modo:'sin'};
+  const loc=(c.localidad2||'').toLowerCase();
+  const suf = loc.includes('susana')?'s':loc.includes('bella')?'b':'';
+  const destStr = (c.fVal2||0)+suf;
+  if(c.fleteMode2==='alejandro') return {modo:'alejandro', alejDest:destStr};
+  if(c.fleteMode2==='rosso') return {modo:'rosso', rossoDest:destStr};
+  if(c.fleteMode2==='zapater') return {modo:'zapater', zapaterDest:destStr};
+  if(c.fleteMode2==='otro') return {modo:'otro', otroNombre:c.otroNombre2||c.fTransportista2||'', otroMonto:c.fVal2||0};
+  return {modo:'sin'};
 }
 function renderEquiposExtraCot(){
   const cont=document.getElementById('cot-extra-eq-list');
@@ -10236,6 +10299,12 @@ function renderEquiposExtraCot(){
     const dias = diasEquipoExtra(it);
     const r=calcBasePorTipo(it.tipo, dias, tarifaClasicaCot());
     const esPesada=PESADAS.includes(it.tipo);
+    const tipoPeso = esPesada?'pesada':'liviana';
+    // Zapater usa su propia lista de pesadas (más amplia que Rosso/Alejandro) — ver
+    // PESADAS_ZAPATER. "Solo en Zapater, Rosso no" (Mateo, 17/12/26).
+    const tipoPesoZapater = PESADAS_ZAPATER.includes(it.tipo)?'pesada':'liviana';
+    if(!it.fleteCfg) it.fleteCfg={modo:'sin'};
+    const f=it.fleteCfg;
     return `<div style="background:var(--bg3);border-radius:6px;padding:6px 10px;margin-top:4px;font-size:.8rem">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
         <span>${r.nombre}${esPesada?' <span style="color:var(--azul);font-weight:700">(pesada)</span>':''} — ${fmt(r.base)}</span>
@@ -10259,14 +10328,22 @@ function renderEquiposExtraCot(){
                style="width:auto;padding:3px 6px;font-size:.75rem">
         ${(it.desde||it.hasta)&&!conFechas?`<span style="font-size:.72rem;color:var(--rojo);font-weight:700">Faltan las dos fechas (o la segunda es anterior)</span>`:''}
       </div>
-      ${cotFlete2Activo?`
-      <div style="display:flex;align-items:center;gap:6px;margin-top:4px">
-        <span style="font-size:.72rem;color:var(--txt2)">Va con:</span>
-        <select onchange="onCotFleteGrupoChange(${i}, this.value)" style="width:auto;padding:3px 6px;font-size:.75rem">
-          <option value="1"${(it.fleteGrupo||1)===1?' selected':''}>Flete 1</option>
-          <option value="2"${it.fleteGrupo===2?' selected':''}>Flete 2</option>
-        </select>
-      </div>`:''}
+      <!-- Flete PROPIO de este equipo: aparece solo, sin ningún paso de activación. -->
+      <div style="margin-top:6px;border-top:1px dashed var(--border2);padding-top:6px">
+        <div style="font-size:.72rem;color:var(--txt2);margin-bottom:4px;font-weight:700">Flete de este equipo:</div>
+        ${esPesada?`<div style="font-size:.7rem;color:var(--azul);margin-bottom:5px;background:rgba(30,136,229,.1);border-radius:6px;padding:4px 8px;">⚠ Pesada — con Rosso o Zapater, no con Alejandro</div>`:''}
+        <div class="rb-group" style="margin-bottom:6px">
+          <button class="rb${f.modo==='sin'?' sel':''}" onclick="setFleteExtra(${i},'sin')" style="flex:1;font-size:.72rem;padding:5px">Sin flete</button>
+          ${esPesada?'':`<button class="rb${f.modo==='alejandro'?' sel':''}" onclick="setFleteExtra(${i},'alejandro')" style="flex:1;font-size:.72rem;padding:5px">Alejandro</button>`}
+          <button class="rb${f.modo==='rosso'?' sel':''}" onclick="setFleteExtra(${i},'rosso')" style="flex:1;font-size:.72rem;padding:5px">Rosso</button>
+          <button class="rb${f.modo==='zapater'?' sel':''}" onclick="setFleteExtra(${i},'zapater')" style="flex:1;font-size:.72rem;padding:5px">Zapater</button>
+          <button class="rb${f.modo==='otro'?' sel':''}" onclick="setFleteExtra(${i},'otro')" style="flex:1;font-size:.72rem;padding:5px">Otro</button>
+        </div>
+        ${f.modo==='alejandro'?`<select onchange="actualizarFleteExtraCampo(${i},'alejDest',this.value)" style="width:100%;padding:5px 6px;font-size:.75rem">${opcionesDestinoExtra('alejandro',tipoPeso,f.alejDest)}</select>`:''}
+        ${f.modo==='rosso'?`<select onchange="actualizarFleteExtraCampo(${i},'rossoDest',this.value)" style="width:100%;padding:5px 6px;font-size:.75rem">${opcionesDestinoExtra('rosso',tipoPeso,f.rossoDest)}</select>`:''}
+        ${f.modo==='zapater'?`<select onchange="actualizarFleteExtraCampo(${i},'zapaterDest',this.value)" style="width:100%;padding:5px 6px;font-size:.75rem">${opcionesDestinoExtra('zapater',tipoPesoZapater,f.zapaterDest)}</select>`:''}
+        ${f.modo==='otro'?`<div style="display:flex;gap:6px"><input type="text" placeholder="Fletero" value="${f.otroNombre||''}" onchange="actualizarFleteExtraCampo(${i},'otroNombre',this.value)" style="flex:1;padding:5px 6px;font-size:.75rem"><input type="number" placeholder="$" value="${f.otroMonto||''}" oninput="actualizarFleteExtraCampo(${i},'otroMonto',this.value)" style="width:90px;padding:5px 6px;font-size:.75rem"></div>`:''}
+      </div>
     </div>`;
   }).join('');
 }
@@ -10464,10 +10541,14 @@ function cotizar(){
     // "rango" viaja con el equipo para que la pantalla, el PDF y el texto de WhatsApp
     // digan todos lo mismo sin tener que rearmarlo tres veces.
     return {tipo:it.tipo, nombre:r.nombre, base:r.base, perLabel:r.perLabel, dias:diasIt,
-            fleteGrupo: it.fleteGrupo||1,
+            fleteCfg: it.fleteCfg||{modo:'sin'},
             desde:it.desde||'', hasta:it.hasta||'', rango:textoFechasExtra(it)};
   });
   const equiposExtraTotal = equiposExtra.reduce((s,x)=>s+x.base,0);
+  // El flete PROPIO de cada equipo adicional (ver fleteValorExtra) — reemplaza al viejo
+  // "Flete 2" compartido. Si falta elegir destino en alguno, no se muestra total todavía
+  // (mismo criterio que con el flete del equipo principal).
+  const extrasConFlete = equiposExtra.map(it=>({...it, ...fleteValorExtra(it)}));
 
   let fVal=0,fLabel='Sin flete',fDesglose='';
   if(fleteMode==='alejandro'){
@@ -10637,8 +10718,12 @@ function cotizar(){
     }
     // cotFleteMode2==='sin' → fVal2 queda en 0, sin label.
   }
+  // Si a algún equipo adicional le falta elegir destino de flete, no mostrar total
+  // todavía (mismo criterio que con el flete especial/del principal).
+  if(!fleteEspecial && extrasConFlete.some(x=>x.incompleto)){document.getElementById('res-card').style.display='none';return;}
+  const extrasFleteTotal = fleteEspecial?0:extrasConFlete.reduce((s,x)=>s+(x.val||0),0);
   const extrasTotal=cotExtras.reduce((s,x)=>s+x.monto,0);
-  const sub=base+equiposExtraTotal+fVal+fValLiviano+fVal2+extrasTotal,iva=sub*0.21,tot=sub+iva;
+  const sub=base+equiposExtraTotal+fVal+fValLiviano+fVal2+extrasFleteTotal+extrasTotal,iva=sub*0.21,tot=sub+iva;
   const clNombre=cotCliente?cotCliente.nombre:'';
   const paqDias = paquetesCotDias();
   // Los paquetes son alternativas por definición (el cliente elige uno): nunca
@@ -10653,13 +10738,17 @@ function cotizar(){
   const destFleteLiviano = destinoFromFleteLabel(fLabelLiviano);
   const destFlete2 = destinoFromFleteLabel(fLabel2);
   const clienteLin = clNombre?`<div class="res-lin" style="margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid var(--verde)"><span style="color:var(--txt2);font-size:.76rem">Cliente</span><span style="font-weight:700">${clNombre}</span></div>`:'';
+  // Mateo, 17/12/26: cada equipo adicional trae su PROPIO flete (extrasConFlete) y va
+  // JUSTO DEBAJO de ese equipo — ya no hay "flete 1 / flete 2" compartido entre equipos.
+  const lineaFlete1 = fVal>0?`<div class="res-lin"><span>${'Traslado ida y vuelta'+(destFlete?' '+destFlete:'')}</span><span>${fmt(fVal)}</span></div>`:'';
   const itemsLin = `
     <div class="res-lin"><span>${p.nombre}</span><span>${fmt(base)}</span></div>
     <div class="res-lin"><span style="color:var(--txt2);font-size:.76rem">${perLabel}${perModo==='fechas'&&fechaDesdeStr&&fechaHastaStr?' · '+fmtFechaCot(fechaDesdeStr)+' al '+fmtFechaCot(fechaHastaStr):''}</span></div>
-    ${equiposExtra.map(x=>`<div class="res-lin"><span>${x.nombre}</span><span>${fmt(x.base)}</span></div><div class="res-lin"><span style="color:var(--txt2);font-size:.76rem">${x.perLabel}${x.rango?' · '+x.rango:''}</span></div>`).join('')}
-    ${fVal>0?`<div class="res-lin"><span>${(mixta?'Traslado equipo pesado':cotFlete2Activo?'Traslado (flete 1)':'Traslado ida y vuelta')+(destFlete?' '+destFlete:'')}</span><span>${fmt(fVal)}</span></div>`:''}
+    ${lineaFlete1}
+    ${extrasConFlete.map(x=>`<div class="res-lin"><span>${x.nombre}</span><span>${fmt(x.base)}</span></div>
+    <div class="res-lin"><span style="color:var(--txt2);font-size:.76rem">${x.perLabel}${x.rango?' · '+x.rango:''}</span></div>
+    ${x.val>0?`<div class="res-lin"><span>${x.label}</span><span>${fmt(x.val)}</span></div>`:''}`).join('')}
     ${fValLiviano>0?`<div class="res-lin"><span>${'Traslado equipo liviano'+(destFleteLiviano?' '+destFleteLiviano:'')}</span><span>${fmt(fValLiviano)}</span></div>`:''}
-    ${fVal2>0?`<div class="res-lin"><span>${'Traslado (flete 2)'+(destFlete2?' '+destFlete2:'')}</span><span>${fmt(fVal2)}</span></div>`:''}
     ${cotExtras.map(x=>`<div class="res-lin"><span>${x.concepto}</span><span>${fmt(x.monto)}</span></div>`).join('')}`;
   // Lista de items para el modo "sin total": cada opción con su propio flete
   // correspondiente (varía según si es pesado o no, cuando el flete es Rosso por km).
@@ -10676,12 +10765,19 @@ function cotizar(){
         const r=calcBasePorTipo(tipo, d, tarifaClasicaCot());
         if(r.hayMes) document.getElementById('warn-mes').style.display='block';
         return {tipo, nombre:r.nombre, base:r.base, perLabel:r.perLabel, dias:d};
-      }).concat(equiposExtra)
-    : [{tipo, nombre:p.nombre, base, perLabel, dias}, ...equiposExtra];
-  const todosLosEquipos = opcionesBase.map(eq=>({
-    ...eq,
-    flete: fleteMode==='sin' ? 0 : fleteParaEquipoSinTotal(eq.tipo, fVal)
-  }));
+      }).concat(extrasConFlete)
+    : [{tipo, nombre:p.nombre, base, perLabel, dias}, ...extrasConFlete];
+  // Mateo, 17/12/26: cada EQUIPO adicional ya trae su propio flete calculado
+  // (extrasConFlete, campo .val/.label) — un paquete o el equipo principal, en cambio,
+  // usan el flete de arriba (fVal), con el ajuste por peso de fleteParaEquipoSinTotal.
+  // Antes esto se perdía: a TODOS se les aplicaba el mismo fVal, así que el flete propio
+  // de un equipo adicional desaparecía del presupuesto en modo "alternativas".
+  const todosLosEquipos = opcionesBase.map(eq=>{
+    if(eq.fleteCfg !== undefined){
+      return {...eq, flete:eq.val||0, fleteLabelProp:eq.label||''};
+    }
+    return {...eq, flete: fleteMode==='sin' ? 0 : fleteParaEquipoSinTotal(eq.tipo, fVal)};
+  });
   // Costos adicionales (peajes, etc.): igual que en el modo normal, NO se desglosan al
   // cliente — se suman en silencio al flete. En este modo "sin total" cada opción listada
   // es una ALTERNATIVA (el cliente elige una, no se suman entre sí), así que el costo
@@ -10702,12 +10798,18 @@ function cotizar(){
   // CARO con su flete — la cota de arriba, que es lo útil para ordenar y buscar.
   // Al cliente no se le muestra nunca: el presupuesto sale sin total.
   const mayorOpcion = todosLosEquipos.length ? Math.max(...todosLosEquipos.map(eq=>eq.base)) : 0;
-  const subGuardado = paqDias.length ? mayorOpcion + fVal + fValLiviano + fVal2 + extrasTotal : sub;
+  const subGuardado = paqDias.length ? mayorOpcion + fVal + fValLiviano + fVal2 + extrasFleteTotal + extrasTotal : sub;
   const ivaGuardado = paqDias.length ? subGuardado*0.21 : iva;
   const totGuardado = paqDias.length ? subGuardado + ivaGuardado : tot;
-  const itemsSinTotal = todosLosEquipos.map(eq=>`<div class="res-lin" style="margin-top:6px"><span style="font-weight:700">${eq.nombre}</span><span style="font-weight:700">${fmt(eq.base)}</span></div>
+  const itemsSinTotal = todosLosEquipos.map(eq=>{
+    // Mateo, 17/12/26: cada equipo muestra SU PROPIO flete (fleteLabelProp, si es un
+    // equipo adicional con flete propio) — si no tiene uno propio (es el principal o un
+    // paquete suyo), usa el flete de arriba como siempre.
+    const labelEq = eq.fleteLabelProp || ('Traslado ida y vuelta'+(destFlete?' '+destFlete:''));
+    return `<div class="res-lin" style="margin-top:6px"><span style="font-weight:700">${eq.nombre}</span><span style="font-weight:700">${fmt(eq.base)}</span></div>
       <div class="res-lin"><span style="color:var(--txt2);font-size:.76rem">${eq.perLabel}</span></div>
-      ${(eq.flete>0 && !fleteAparte)?`<div class="res-lin"><span style="color:var(--txt2);font-size:.8rem">+ Traslado ida y vuelta${destFlete?' '+destFlete:''}</span><span style="font-size:.85rem">${fmt(eq.flete)}</span></div>`:''}`).join('')
+      ${(eq.flete>0 && !fleteAparte)?`<div class="res-lin"><span style="color:var(--txt2);font-size:.8rem">+ ${labelEq}</span><span style="font-size:.85rem">${fmt(eq.flete)}</span></div>`:''}`;
+  }).join('')
     + (fleteAparte?`<div class="res-lin" style="margin-top:9px;padding-top:7px;border-top:1px dashed var(--border2)"><span style="font-weight:700">Traslado ida y vuelta${destFlete?' '+destFlete:''}</span><span style="font-weight:700">${fmt(fleteAparte)}</span></div>
       <div class="res-lin"><span style="color:var(--txt2);font-size:.76rem">Se cobra aparte — no está sumado en los valores de arriba</span></div>`:'');
   if(sinTotal){
@@ -10736,7 +10838,7 @@ function cotizar(){
     document.getElementById('iva-box').textContent=`Total final: ${fmt(tot)}`;
   }
   document.getElementById('res-card').style.display='block';
-  window._cot={nombre:p.nombre,tipo,perLabel,base,equiposExtra,equiposExtraTotal,todosLosEquipos,sinTotal,paquetes:paqDias,fleteAparte,mostrarIva,pdfIvaIncluido,fLabel,fVal,fDesglose,sub:subGuardado,iva:ivaGuardado,tot:totGuardado,cliente:cotCliente,
+  window._cot={nombre:p.nombre,tipo,perLabel,base,equiposExtra:extrasConFlete,equiposExtraTotal,todosLosEquipos,sinTotal,paquetes:paqDias,fleteAparte,mostrarIva,pdfIvaIncluido,fLabel,fVal,fDesglose,sub:subGuardado,iva:ivaGuardado,tot:totGuardado,cliente:cotCliente,
     dias, perModo,
     // Se guarda para que al reabrir el presupuesto vuelva armado igual (ver verDetallePresup).
     tarifaClasica: tarifaClasicaCot(),
@@ -10823,34 +10925,28 @@ function copiar(){
     txt+=lineaFleteAparte();
     if(c.mostrarIva){ txt+='\n'; txt+='_Todos los precios son + IVA (21%)._\n'; }
   } else {
+  // Mateo, 17/12/26: cada equipo adicional trae su propio flete (c.equiposExtra[i].val/
+  // .label) y va JUSTO DEBAJO de ESE equipo — mismo criterio que en la pantalla.
   txt+=`Equipo: ${nombreConAlturaAclarada(c.nombre, TIPO_META[c.tipo]?.categoria)}\n`;
   txt+=`Período: ${c.perLabel}${rango}\n`;
   txt+=`Valor alquiler: ${fmt(c.base)}\n`;
-  if(c.equiposExtra && c.equiposExtra.length){
-    c.equiposExtra.forEach(x=>{
-      txt+='\n';
-      txt+=`Equipo: ${nombreConAlturaAclarada(x.nombre, TIPO_META[x.tipo]?.categoria)}\n`;
-      // Si este equipo tiene sus propias fechas, van acá: el cliente tiene que ver en
-      // qué fechas va cada máquina, no solo cuántos días.
-      txt+=`Período: ${x.perLabel}${x.rango?' ('+x.rango+')':''}\n`;
-      txt+=`Valor alquiler: ${fmt(x.base)}\n`;
-    });
-  }
   const fValCliente=c.fVal+(c.extrasTotal||0);
   if(fValCliente>0){
     const dest=destinoFromFleteLabel(c.fLabel);
     txt+='\n';
-    txt+=`Traslado ida y vuelta${c.mixta?' (equipo pesado)':''}${dest?' '+dest:''}: ${fmt(fValCliente)}\n`;
+    txt+=`Traslado ida y vuelta${dest?' '+dest:''}: ${fmt(fValCliente)}\n`;
   }
+  (c.equiposExtra||[]).forEach(x=>{
+    txt+='\n';
+    txt+=`Equipo: ${nombreConAlturaAclarada(x.nombre, TIPO_META[x.tipo]?.categoria)}\n`;
+    txt+=`Período: ${x.perLabel}${x.rango?' ('+x.rango+')':''}\n`;
+    txt+=`Valor alquiler: ${fmt(x.base)}\n`;
+    if(x.val>0) txt+=`${x.label}: ${fmt(x.val)}\n`;
+  });
   if(c.mixta && c.fValLiviano>0){
     const destL=destinoFromFleteLabel(c.fLabelLiviano);
     txt+='\n';
     txt+=`Traslado ida y vuelta (equipo liviano)${destL?' '+destL:''}: ${fmt(c.fValLiviano)}\n`;
-  }
-  if(c.flete2Activo && c.fVal2>0){
-    const dest2=destinoFromFleteLabel(c.fLabel2);
-    txt+='\n';
-    txt+=`Traslado (flete 2)${dest2?' '+dest2:''}: ${fmt(c.fVal2)}\n`;
   }
   txt+='\n';
   if(c.mostrarIva){
@@ -16725,6 +16821,14 @@ function generarPDF(){
     const[y2,m2,d2]=c.fechaHasta.split('-');
     rangoFecha=`${d1}/${m1}/${y1.slice(2)} al ${d2}/${m2}/${y2.slice(2)}`;
   }
+  // Mateo, 17/12/26: cada equipo adicional trae su propio flete (x.val/x.label) y va
+  // justo debajo de ESE equipo — mismo criterio que en pantalla y en el texto de WhatsApp.
+  const filaFlete1Pdf = c.fVal>0?`<tr class="con-flete"><td>${fleteDescripcion}</td><td class="cant">1</td><td class="precio">$ ${Math.round(fValCliente).toLocaleString('es-AR')},-</td></tr>`:'';
+  const filasExtraPdf = (c.equiposExtra||[]).map(x=>({
+    desc:descripcionEquipoPDF(x.tipo), diasTxt:`${x.dias||dias} día${(x.dias||dias)!==1?'s':''}`, base:x.base,
+    rangoRow:x.rango?`<tr><td class="rango" colspan="3">${x.rango}</td></tr>`:'',
+    filaFlete: x.val>0?`<tr class="con-flete"><td>${x.label}</td><td class="cant">1</td><td class="precio">$ ${Math.round(x.val).toLocaleString('es-AR')},-</td></tr>`:''
+  }));
   const logo=LOGO_B64;
   const pdfHtml=`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Presupuesto - Rentaz</title>
   <style>
@@ -16778,15 +16882,20 @@ function generarPDF(){
     <table>
       <thead><tr><th>Descripción</th><th class="cant">Cant.</th><th class="precio">Precio</th></tr></thead>
       <tbody>
-        ${c.sinTotal ? (c.todosLosEquipos||[]).map((eq,idx)=>`
+        ${c.sinTotal ? (c.todosLosEquipos||[]).map((eq,idx)=>{
+          // Mateo, 17/12/26: cada equipo adicional lleva SU propio flete (otro fletero,
+          // otro destino) — si no tiene uno propio, usa el de arriba como siempre.
+          const descFleteEq = eq.fleteLabelProp || (fleteDescripcion||'Traslado ida y vuelta');
+          return `
         <tr>
           <td style="padding-bottom:2px">${descripcionEquipoPDF(eq.tipo)}</td>
           <td class="cant" style="padding-bottom:2px">${eq.dias||dias} día${(eq.dias||dias)!==1?'s':''}</td>
           <td class="precio" style="padding-bottom:2px">$ ${Math.round(eq.base).toLocaleString('es-AR')},-</td>
         </tr>
         ${(idx===0&&rangoFecha&&!(c.paquetes||[]).length)?`<tr><td class="rango" colspan="3">${rangoFecha}</td></tr>`:''}
-        ${(eq.flete>0&&!c.fleteAparte)?`<tr class="con-flete"><td>${fleteDescripcion||'Traslado ida y vuelta'}</td><td class="cant">1</td><td class="precio">$ ${Math.round(eq.flete).toLocaleString('es-AR')},-</td></tr>`:''}
-        `).join('') + (c.fleteAparte>0?`
+        ${(eq.flete>0&&!c.fleteAparte)?`<tr class="con-flete"><td>${descFleteEq}</td><td class="cant">1</td><td class="precio">$ ${Math.round(eq.flete).toLocaleString('es-AR')},-</td></tr>`:''}
+        `;
+        }).join('') + (c.fleteAparte>0?`
         <tr class="con-flete"><td>${(fleteDescripcion||'Traslado ida y vuelta')}</td><td class="cant">1</td><td class="precio">$ ${Math.round(c.fleteAparte).toLocaleString('es-AR')},-</td></tr>
         `:'') : `
         <tr>
@@ -16795,11 +16904,16 @@ function generarPDF(){
           <td class="precio" style="padding-bottom:2px">$ ${Math.round(c.base).toLocaleString('es-AR')},-</td>
         </tr>
         ${rangoFecha?`<tr><td class="rango" colspan="3">${rangoFecha}</td></tr>`:''}
-        ${(c.equiposExtra||[]).map(x=>`<tr><td style="padding-bottom:2px">${descripcionEquipoPDF(x.tipo)}</td><td class="cant" style="padding-bottom:2px">${x.dias||dias} día${(x.dias||dias)!==1?'s':''}</td><td class="precio" style="padding-bottom:2px">$ ${Math.round(x.base).toLocaleString('es-AR')},-</td></tr>
-        ${x.rango?`<tr><td class="rango" colspan="3">${x.rango}</td></tr>`:''}`).join('')}
-        ${c.fVal>0?`<tr class="con-flete"><td>${fleteDescripcion}</td><td class="cant">1</td><td class="precio">$ ${Math.round(fValCliente).toLocaleString('es-AR')},-</td></tr>`:''}
+        ${filaFlete1Pdf}
+        ${filasExtraPdf.map(f=>`
+        <tr>
+          <td style="padding-bottom:2px">${f.desc}</td>
+          <td class="cant" style="padding-bottom:2px">${f.diasTxt}</td>
+          <td class="precio" style="padding-bottom:2px">$ ${Math.round(f.base).toLocaleString('es-AR')},-</td>
+        </tr>
+        ${f.rangoRow}
+        ${f.filaFlete}`).join('')}
         ${c.mixta&&c.fValLiviano>0?`<tr class="con-flete"><td>${fleteDescripcionLiviano}</td><td class="cant">1</td><td class="precio">$ ${Math.round(c.fValLiviano).toLocaleString('es-AR')},-</td></tr>`:''}
-        ${c.flete2Activo&&c.fVal2>0?`<tr class="con-flete"><td>${fleteDescripcion2}</td><td class="cant">1</td><td class="precio">$ ${Math.round(c.fVal2).toLocaleString('es-AR')},-</td></tr>`:''}
         `}
       </tbody>
     </table>
@@ -16965,7 +17079,10 @@ function cargarPresupuestoEnCotizador(c, presupId){
 
   // Equipos adicionales, cada uno con su propio período, sus fechas y su grupo de flete
   cotEquiposExtra = (c.equiposExtra||[]).map(x=>({tipo:x.tipo, dias:x.dias || c.dias || 1,
-    fleteGrupo:x.fleteGrupo||1, desde:x.desde||'', hasta:x.hasta||''}));
+    desde:x.desde||'', hasta:x.hasta||'',
+    // Si el presupuesto es viejo (antes del 17/12/26, con el "Flete 2" compartido en
+    // vez del flete propio por equipo), se migra acá para no perder ese dato al reabrir.
+    fleteCfg: x.fleteCfg ? {...x.fleteCfg} : migrarFleteCfgViejo(x, c)}));
   // El tilde de días sueltos se recupera para que el presupuesto se vuelva a armar igual.
   const chkClasica = document.getElementById('cot-tarifa-clasica');
   if(chkClasica) chkClasica.checked = !!c.tarifaClasica;
@@ -17042,30 +17159,9 @@ function cargarPresupuestoEnCotizador(c, presupId){
     document.getElementById('cot-flete-especial-nota').value=c.fleteEspecialNota||'';
   }
 
-  // Flete 2 (segundo transportista/viaje manual, si la cotización lo tenía)
-  if(c.flete2Activo && c.fleteMode2){
-    toggleFlete2Cot(); // activa el bloque y desactiva el esquema automático "mixta"
-    setFlete2Cot(c.fleteMode2);
-    if(c.fleteMode2==='alejandro' && c.fVal2){
-      const s2=document.getElementById('cot2-alej-dest');
-      for(const o of s2.options){ if(parseInt(o.value)===c.fVal2){ s2.value=o.value; break; } }
-    } else if(c.fleteMode2==='rosso'){
-      if(c.rossoModo2) document.getElementById('cot2-rosso-modo').value=c.rossoModo2;
-      toggleRossoModo2();
-      if(c.rossoModo2==='km' && c.rossoKm2) document.getElementById('cot2-rosso-km-val').value=c.rossoKm2;
-      if(c.rossoModo2==='fijo' && c.fVal2){ const s2=document.getElementById('cot2-rosso-dest'); for(const o of s2.options){ if(parseInt(o.value)===c.fVal2){ s2.value=o.value; break; } } }
-    } else if(c.fleteMode2==='zapater'){
-      if(c.zapaterModo2) document.getElementById('cot2-zapater-modo').value=c.zapaterModo2;
-      toggleZapaterModo2();
-      if(c.zapaterModo2==='km' && c.zapaterKm2) document.getElementById('cot2-zapater-km-val').value=c.zapaterKm2;
-      if(c.zapaterModo2==='fijo' && c.fVal2){ const s2=document.getElementById('cot2-zapater-dest'); for(const o of s2.options){ if(parseInt(o.value)===c.fVal2){ s2.value=o.value; break; } } }
-    } else if(c.fleteMode2==='otro'){
-      document.getElementById('cot2-otro-nombre').value = c.otroNombre2||c.fTransportista2||'';
-      document.getElementById('cot2-otro-valor').value = c.fVal2||'';
-    }
-    if(c.localidad2) document.getElementById('cot2-localidad').value = c.localidad2;
-  }
-
+  // El flete propio de cada equipo adicional ya quedó restaurado en cotEquiposExtra
+  // (fleteCfg, incluida la migración de presupuestos viejos) y se renderizó arriba con
+  // renderEquiposExtraCot() — no hace falta nada más acá.
   cotizar();
 }
 function cancelarEdicionPresup(){
@@ -18734,7 +18830,7 @@ function setFleteAlq(m){
     updateAlqRossoDest();
   }
   if(m==='zapater'){
-    aplicarTipoRosso('alq-zapater-tipo', tiposGrupoAlq(1));
+    aplicarTipoZapater('alq-zapater-tipo', tiposGrupoAlq(1));
     updateAlqZapaterDest();
   }
   calcTotalAlq();
