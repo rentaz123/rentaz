@@ -8491,7 +8491,11 @@ function renderDashboard(){
        diciendo cosas distintas del mismo alquiler, y la máquina todavía en el galpón.
        Acá se usa el mismo criterio que las otras dos. (Mateo, 12/11/26, la 2032.) */
     const faltaEntregar = enCurso && a.entregaPendiente;
-    const color = faltaEntregar ? 'var(--azul)' : (enCurso?'var(--rojo)':'var(--azul)');
+    // Mateo, 17/12/26: "si es un alquiler que arrancó y está generando plata, no lo
+    // marques en rojo — si es positivo va en verde." Mismo criterio que en Flota/Control
+    // de Máquinas (ver rentaz-diseno): rojo es solo para lo que hay que resolver; "En
+    // curso" es plata entrando, no un problema.
+    const color = faltaEntregar ? 'var(--azul)' : (enCurso?'var(--verde)':'var(--azul)');
     const label = faltaEntregar ? 'Para entregar' : (enCurso?'En curso':'Próximo');
     /* Si el camión carga ANTES de que arranque el alquiler, ese es el día que le
        importa a taller. Va bien visible y en naranja: con solo la fecha de inicio
@@ -10689,14 +10693,14 @@ function copiar(){
   const lineaFleteAparte = () => {
     if(!(c.fleteAparte>0)) return '';
     const destAp = destinoFromFleteLabel(c.fLabel);
-    return `\nTraslado ida y vuelta${destAp?' '+destAp:''}: ${fmt(c.fleteAparte)} _(se cobra aparte)_\n`;
+    return `\nTraslado ida y vuelta${destAp?' '+destAp:''}: ${fmt(c.fleteAparte)}\n`;
   };
   if(c.sinTotal && (c.paquetes||[]).length){
     // Paquetes del mismo equipo: el nombre del equipo va UNA vez y abajo cada período
     // con su valor. Repetir "Equipo: Alo 160W" tres veces era ilegible en WhatsApp.
     txt+=`Equipo: ${nombreConAlturaAclarada(c.nombre, TIPO_META[c.tipo]?.categoria)}\n`;
     txt+='\n';
-    txt+='*Opciones — se elige una, no se suman:*\n';
+    txt+='*Opciones:*\n';
     (c.todosLosEquipos||[]).forEach(eq=>{
       // Si además se agregó OTRO equipo, ese sí lleva su nombre adelante.
       const etiqueta = eq.tipo===c.tipo
@@ -22081,8 +22085,17 @@ async function confirmarCambioEquipo(id){
      estaba con Molfino, y lo estuvo legítimamente.
      Resultado: "No se puede cambiar, ya está alquilado a MOLFINO del 11 al 17",
      bloqueando un cambio que no pisaba a nadie. (Mateo, 18/11/26.) */
-  const desdeChequeo = reparto ? reparto.nuevo.desde : a.inicio;
-  const hastaChequeo = a.retiradoAnticipado || a.fin;
+  // Mismo problema que arriba, pero sin tildar "repartir": ahí quedaba desdeChequeo=a.inicio
+  // siempre, chequeando contra TODO el historial del alquiler. Si el cambio es "a partir de
+  // ahora" (el caso típico: el equipo viejo se rompió hoy), lo de antes del día de hoy ya
+  // pasó con el equipo viejo — no importa si el equipo nuevo estuvo ocupado en esas fechas.
+  // Pasó con Bulacio en la GS-3246 #6: terminó el 23/11, hoy es 17/12, y el cambio igual
+  // se bloqueaba porque el alquiler de Molfino había arrancado el 01/10. (Mateo, 17/12/26.)
+  const desdeChequeo = reparto ? reparto.nuevo.desde : (a.inicio > hoyISO() ? a.inicio : hoyISO());
+  // Si está ABIERTO (sin retiro pactado todavía) a.fin es solo hasta dónde se facturó,
+  // no un final real — con desdeChequeo ya corregido a hoy, ese a.fin viejo quedaba ANTES
+  // de desdeChequeo y el rango resultaba vacío: no chequeaba nada hacia adelante.
+  const hastaChequeo = a.retiradoAnticipado || (a.abierto ? '2099-12-31' : a.fin);
   const conflicto=alquilerSuperpuesto(nuevoId, desdeChequeo, hastaChequeo, a.id);
   if(conflicto){
     const fmtD=str=>{const[y,m,d]=String(str).split('-');return`${d}/${m}/${y.slice(2)}`;};
