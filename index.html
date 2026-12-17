@@ -21044,11 +21044,19 @@ function renderFacturacion(){
   const fmtD=str=>{ if(!str) return '—'; const [y,m,d]=str.split('-'); return `${d}/${m}/${y.slice(2)}`; };
 
   // Para un alquiler abierto, "pendiente" no debería seguir marcado si la última factura
-  // cargada (a.diasAgregados) ya cubre todo lo que el alquiler lleva hasta ahora (su a.fin
-  // actual) — aunque a.mesFacturado en sí nunca se haya tocado (eso es para alquileres de
-  // fecha fija con una sola factura; los abiertos se facturan por tramos, ver
-  // agregarDiasFacturablesAlq).
-  const alqAlDiaFacturado = a => a.diasAgregados && a.diasAgregados.some(d=>d.mesFacturado && d.hasta===a.fin);
+  // cargada (a.diasAgregados) ya cubre todo lo que el alquiler lleva hasta ahora — aunque
+  // a.mesFacturado en sí nunca se haya tocado (eso es para alquileres de fecha fija con
+  // una sola factura; los abiertos se facturan por tramos, ver agregarDiasFacturablesAlq).
+  //
+  // Mateo, 17/12/26: THERMOFIN tenía días reales sin facturar (pasó el tiempo desde su
+  // última factura parcial) y no aparecía en "Pendientes de facturar" — quedaba solo en
+  // "Ya facturados", sin el botón para cargar el tramo siguiente. La comparación vieja
+  // (d.hasta===a.fin) no servía de nada: a.fin SIEMPRE queda igual al "hasta" de la
+  // última factura que se cargó (así es como se guarda), así que esto daba true apenas
+  // se cargaba la primera factura parcial y se quedaba así para siempre, sin importar
+  // cuántos días reales pasaran después. Ahora se usa diasSinFacturarAlq, que sí compara
+  // contra HOY — la misma cuenta que ya mostraba el cartel "X días sin facturar".
+  const alqAlDiaFacturado = a => a.diasAgregados && a.diasAgregados.some(d=>d.mesFacturado) && diasSinFacturarAlq(a) <= 0;
 
   // ── EL CORTE TAMBIÉN VALE ACÁ ────────────────────────────────────────────
   // Reportes arranca en REPORTES_DESDE_MES, pero Facturación mostraba todo desde
