@@ -21040,7 +21040,13 @@ function renderFacturacion(){
   if(!cont) return;
   const buscaInput=document.getElementById('fact-busca');
   const busca=(buscaInput?buscaInput.value:'').trim().toLowerCase();
-  const matchBusca=a=> !busca || (a.cliente||'').toLowerCase().includes(busca) || (a.equipoNombre||'').toLowerCase().includes(busca) || (a.numeroFactura||'').toLowerCase().includes(busca);
+  // Mateo, 18/12/26: con la caja vacía filtraba bien (el "!busca" de arriba corta antes de
+  // tocar ningún campo), pero apenas escribías algo dejaba de filtrar y quedaba pegada la
+  // lista de siempre. Causa: si ALGÚN alquiler tiene cliente/equipo/N° de factura guardado
+  // como algo que no es texto (un número, por ejemplo), (x||'').toLowerCase() explota ahí
+  // apenas busca no está vacío — y una excepción en el medio del filtro deja la pantalla
+  // congelada en lo último que sí se pudo dibujar. String(x||'') nunca explota.
+  const matchBusca=a=> !busca || String(a.cliente||'').toLowerCase().includes(busca) || String(a.equipoNombre||'').toLowerCase().includes(busca) || String(a.numeroFactura||'').toLowerCase().includes(busca);
   const fmtD=str=>{ if(!str) return '—'; const [y,m,d]=str.split('-'); return `${d}/${m}/${y.slice(2)}`; };
 
   // Para un alquiler abierto, "pendiente" no debería seguir marcado si la última factura
