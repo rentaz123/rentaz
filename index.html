@@ -19957,6 +19957,11 @@ function editarAlq(id){
 }
 
 function mesLabel(ym){
+  // Mateo, 18/12/26: esta función explotaba entera la pantalla de Facturación si a algún
+  // alquiler le faltaba el mes cargado en el último tramo — un solo dato faltante tiraba
+  // abajo TODA la lista (quedaba congelada mostrando lo de antes). Ahora, si falta, se
+  // muestra un guión en vez de romper todo.
+  if(!ym) return '—';
   const MESES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
   const [y,m]=ym.split('-').map(Number);
   return `${MESES[m-1]} ${y}`;
@@ -21062,7 +21067,13 @@ function renderFacturacion(){
   // se cargaba la primera factura parcial y se quedaba así para siempre, sin importar
   // cuántos días reales pasaran después. Ahora se usa diasSinFacturarAlq, que sí compara
   // contra HOY — la misma cuenta que ya mostraba el cartel "X días sin facturar".
-  const alqAlDiaFacturado = a => a.diasAgregados && a.diasAgregados.some(d=>d.mesFacturado) && diasSinFacturarAlq(a) <= 0;
+  // Mateo, 18/12/26: ".some(d=>d.mesFacturado)" daba por facturado a un alquiler apenas
+  // CUALQUIER tramo viejo tenía mes cargado, aunque el ÚLTIMO tramo (el que se está
+  // completando ahora, con N° de factura puesto pero el mes todavía no) no lo tuviera —
+  // eso fue lo que rompió la pantalla con Molfino. Ahora se mira puntualmente el último
+  // tramo, que es el mismo que después se muestra como "la factura vigente".
+  const ultimoTramo = a => (a.diasAgregados && a.diasAgregados.length) ? a.diasAgregados[a.diasAgregados.length-1] : null;
+  const alqAlDiaFacturado = a => !!(ultimoTramo(a) && ultimoTramo(a).mesFacturado) && diasSinFacturarAlq(a) <= 0;
 
   // ── EL CORTE TAMBIÉN VALE ACÁ ────────────────────────────────────────────
   // Reportes arranca en REPORTES_DESDE_MES, pero Facturación mostraba todo desde
