@@ -21237,49 +21237,60 @@ function renderFacturacion(){
   // (ver su comentario sobre la tijera: a veces el equipo sale 5 días pero se cobran
   // 2 o 3), así que el número de "días sin facturar" no era plata real pendiente.
 
+  // Mateo, 18/12/26: tener mezclados los ABIERTOS (van sumando facturas parciales, es el
+  // trabajo del día a día) con los de FECHA FIJA (un solo click en "Facturado" y listo)
+  // hacía confusa la lista — "en definitiva tengo 5 equipos con alquiler abierto a los que
+  // les voy agregando parciales" y el resto se le perdía en el medio. Separados en dos.
+  const filaPendiente = a => {
+    const mesSug=mesSugeridoFacturacion(a);
+    const finFact=finFacturableAlq(a);
+    // Un abierto no tiene un "período a facturar" cerrado: es una cuenta corriente que
+    // sigue corriendo. Mostrarlo como "01/09 al 03/09" hacía creer que con marcarlo
+    // facturado quedaba saldado, cuando en realidad la máquina sigue sumando días.
+    const sinFactDias = a.abierto ? diasSinFacturarAlq(a) : 0;
+    const periodoTxt = a.abierto
+      ? (()=>{
+          // "Abierto desde..." habla del alquiler, no de la máquina. Si ya volvió hay
+          // que decirlo acá también, o parece que el equipo sigue afuera.
+          // (Mateo, 5/11/26: "la S-15 está en el taller y ahí me la indicás como abierto".)
+          const c = hastaCuandoCorreAlq(a);
+          const cab = c.volvio
+            ? `Volvió el ${fmtD(c.fecha)} — el alquiler quedó sin cerrar · facturado hasta el ${fmtD(a.fin)}`
+            : `Abierto desde ${fmtD(a.inicio)} · facturado hasta el ${fmtD(a.fin)}`;
+          // Mateo, 18/12/26: "leer los días sin facturar no me sirve de nada y confunde" —
+          // sacado. Lo que necesita en esta lista es solo hasta dónde está facturado; el
+          // detalle de tramos lo ve entrando con "Ver".
+          return sinFactDias ? cab : cab + ' · al día';
+        })()
+      : ((!a.retiradoAnticipado && !a.modoHoras && a.fin && finFact!==a.fin)
+        ? `${fmtD(a.inicio)} al ${fmtD(a.fin)} (retiro) · A facturar: ${fmtD(a.inicio)} al ${fmtD(finFact)}`
+        : `${fmtD(a.inicio)} al ${fmtD(a.fin)}`);
+    return `<div class="pago-item" style="border-color:var(--border2);margin-bottom:.5rem">
+        <input type="checkbox" onchange="toggleSelFact(${a.id},this.checked)" ${factSeleccionados.has(a.id)?'checked':''}
+               title="Tildar para cargar una factura que cubre varios equipos"
+               style="width:16px;height:16px;flex:0 0 auto;cursor:pointer;accent-color:var(--verde);margin-right:11px">
+      <div class="pago-info">
+        <div class="pago-concepto" style="font-size:1rem">${a.equipoNombre} · ${a.cliente}</div>
+        <div class="pago-meta" style="font-size:.82rem;margin-top:3px">${periodoTxt} · ${fmt(a.tot||0)} · sugerido: ${mesLabel(mesSug)}</div>
+      </div>
+      <div style="display:flex;gap:6px;flex-shrink:0">
+        <button onclick="verDetalleAlq(${a.id})" class="btn-lim" style="padding:6px 10px;font-size:.75rem">Ver</button>
+        ${a.abierto
+          ? `<button onclick="agregarDiasFacturablesAlq(${a.id})" class="btn-nuevo" style="padding:6px 10px;font-size:.75rem">Cargar factura</button>`
+          : `<button onclick="facturarAlquilerAuto(${a.id})" class="btn-nuevo" style="padding:6px 10px;font-size:.75rem">Facturado</button>`}
+      </div>
+    </div>`;
+  };
+  const pendAbiertos = pendientes.filter(a=>a.abierto);
+  const pendCerrados = pendientes.filter(a=>!a.abierto);
   if(!pendientes.length){
     h += `<p style="color:var(--txt3);font-size:.85rem;text-align:center;margin:1rem 0 2rem">No hay alquileres pendientes de facturar${REPORTES_DESDE_MES?` desde ${mesLabel(REPORTES_DESDE_MES).toLowerCase()}`:''}.</p>`;
   } else {
-    h += pendientes.map(a=>{
-      const mesSug=mesSugeridoFacturacion(a);
-      const finFact=finFacturableAlq(a);
-      // Un abierto no tiene un "período a facturar" cerrado: es una cuenta corriente que
-      // sigue corriendo. Mostrarlo como "01/09 al 03/09" hacía creer que con marcarlo
-      // facturado quedaba saldado, cuando en realidad la máquina sigue sumando días.
-      const sinFactDias = a.abierto ? diasSinFacturarAlq(a) : 0;
-      const periodoTxt = a.abierto
-        ? (()=>{
-            // "Abierto desde..." habla del alquiler, no de la máquina. Si ya volvió hay
-            // que decirlo acá también, o parece que el equipo sigue afuera.
-            // (Mateo, 5/11/26: "la S-15 está en el taller y ahí me la indicás como abierto".)
-            const c = hastaCuandoCorreAlq(a);
-            const cab = c.volvio
-              ? `Volvió el ${fmtD(c.fecha)} — el alquiler quedó sin cerrar · facturado hasta el ${fmtD(a.fin)}`
-              : `Abierto desde ${fmtD(a.inicio)} · facturado hasta el ${fmtD(a.fin)}`;
-            // Mateo, 18/12/26: "leer los días sin facturar no me sirve de nada y confunde" —
-            // sacado. Lo que necesita en esta lista es solo hasta dónde está facturado; el
-            // detalle de tramos lo ve entrando con "Ver".
-            return sinFactDias ? cab : cab + ' · al día';
-          })()
-        : ((!a.retiradoAnticipado && !a.modoHoras && a.fin && finFact!==a.fin)
-          ? `${fmtD(a.inicio)} al ${fmtD(a.fin)} (retiro) · A facturar: ${fmtD(a.inicio)} al ${fmtD(finFact)}`
-          : `${fmtD(a.inicio)} al ${fmtD(a.fin)}`);
-      return `<div class="pago-item" style="border-color:var(--border2);margin-bottom:.5rem">
-          <input type="checkbox" onchange="toggleSelFact(${a.id},this.checked)" ${factSeleccionados.has(a.id)?'checked':''}
-                 title="Tildar para cargar una factura que cubre varios equipos"
-                 style="width:16px;height:16px;flex:0 0 auto;cursor:pointer;accent-color:var(--verde);margin-right:11px">
-        <div class="pago-info">
-          <div class="pago-concepto" style="font-size:1rem">${a.equipoNombre} · ${a.cliente}</div>
-          <div class="pago-meta" style="font-size:.82rem;margin-top:3px">${periodoTxt} · ${fmt(a.tot||0)} · sugerido: ${mesLabel(mesSug)}</div>
-        </div>
-        <div style="display:flex;gap:6px;flex-shrink:0">
-          <button onclick="verDetalleAlq(${a.id})" class="btn-lim" style="padding:6px 10px;font-size:.75rem">Ver</button>
-          ${a.abierto
-            ? `<button onclick="agregarDiasFacturablesAlq(${a.id})" class="btn-nuevo" style="padding:6px 10px;font-size:.75rem">Cargar factura</button>`
-            : `<button onclick="facturarAlquilerAuto(${a.id})" class="btn-nuevo" style="padding:6px 10px;font-size:.75rem">Facturado</button>`}
-        </div>
-      </div>`;
-    }).join('');
+    h += pendAbiertos.map(filaPendiente).join('');
+    if(pendCerrados.length){
+      if(pendAbiertos.length) h += `<div class="sec-divider" style="margin:1.2rem 0 .6rem">Cerrados, falta marcar facturado (${pendCerrados.length})</div>`;
+      h += `<div style="opacity:.78">` + pendCerrados.map(filaPendiente).join('') + `</div>`;
+    }
   }
 
   // Los pendientes de antes del arranque limpio, solo si los pidió expresamente.
@@ -24681,7 +24692,7 @@ function setRepTab(t){
 //
 // PARA VOLVER ATRÁS: poner REPORTES_DESDE_MES = '' y todo el historial vuelve a
 // sumar, tal cual estaba. No se borró ningún dato.
-const REPORTES_DESDE_MES = '2026-10';   // formato AAAA-MM
+const REPORTES_DESDE_MES = '2026-12';   // formato AAAA-MM
 
 // Mismo criterio que REPORTES_DESDE_MES, pero para "Falta mandar fotos y mail" del
 // Inicio. Mateo, 10/12/26: "esa info vieja no me sirve para nada, ponela a cero y a
