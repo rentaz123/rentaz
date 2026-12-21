@@ -21035,7 +21035,7 @@ function bloqueFacturacionRiv(){
         </div>
         <div style="display:flex;gap:6px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end">
           <button onclick="goTo('rivadavia')" class="btn-lim" style="padding:6px 10px;font-size:.75rem">Ver planilla</button>
-          <button onclick="facturarMesRiv('${g.ym}')" class="btn-nuevo" style="padding:6px 10px;font-size:.75rem">Facturado</button>
+          <button onclick="facturarMesRiv('${g.ym}')" class="btn-nuevo" style="padding:6px 10px;font-size:.75rem">Marcar facturado</button>
         </div>
       </div>`;
     }).join('');
@@ -21277,7 +21277,7 @@ function renderFacturacion(){
         <button onclick="verDetalleAlq(${a.id})" class="btn-lim" style="padding:6px 10px;font-size:.75rem">Ver</button>
         ${a.abierto
           ? `<button onclick="agregarDiasFacturablesAlq(${a.id})" class="btn-nuevo" style="padding:6px 10px;font-size:.75rem">Cargar factura</button>`
-          : `<button onclick="facturarAlquilerAuto(${a.id})" class="btn-nuevo" style="padding:6px 10px;font-size:.75rem">Facturado</button>`}
+          : `<button onclick="facturarAlquilerAuto(${a.id})" class="btn-nuevo" style="padding:6px 10px;font-size:.75rem">Marcar facturado</button>`}
       </div>
     </div>`;
   };
@@ -21288,8 +21288,12 @@ function renderFacturacion(){
   } else {
     h += pendAbiertos.map(filaPendiente).join('');
     if(pendCerrados.length){
+      // Mateo, 21/12/26: "si nadie marcó como facturado tiene que aparecer en color
+      // pleno — recién una vez marcado pasa a tenue". Separado en su propio grupo,
+      // pero SIN atenuar: sigue pidiendo una acción tuya, el tenue es solo para lo
+      // que ya está en "Ya facturados" más abajo.
       if(pendAbiertos.length) h += `<div class="sec-divider" style="margin:1.2rem 0 .6rem">Cerrados, falta marcar facturado (${pendCerrados.length})</div>`;
-      h += `<div style="opacity:.78">` + pendCerrados.map(filaPendiente).join('') + `</div>`;
+      h += pendCerrados.map(filaPendiente).join('');
     }
   }
 
