@@ -14840,11 +14840,13 @@ function renderEqFichaDatos(){
       c.key==='nInterno' ? `<div style="font-size:.71rem;color:var(--txt3);margin-top:3px;line-height:1.4">El número con el que la conocen en el galpón. No tiene nada que ver con el "#${''}1 / #2" del nombre, que lo puso la app para distinguir las iguales.</div>` : ''
     }</div>`
   ).join('');
-  h+=`<div style="background:var(--bg3);border-radius:8px;padding:.55rem .7rem;margin:.9rem 0;font-size:.8rem;color:var(--txt2)">
-      <b style="color:var(--txt)">Horómetro:</b> ${horas!==null?horas+' hs':'sin cargar'}${d.fecha?' · lectura del '+fmtF(d.fecha):''}${d.horasPor?' · '+d.horasPor:''}
-      ${d.horasPendienteDesde?'<div style="color:#b57d10;font-weight:700;margin-top:3px">Volvió el '+fmtF(d.horasPendienteDesde)+' y quedó sin anotar.</div>':''}
-      <button onclick="cargarHorasDeEstaFicha()" class="btn-lim" style="width:100%;padding:6px;font-size:.78rem;margin-top:.5rem">Cargar la lectura de hoy</button>
-    </div>`;
+  // Separado en su propio div, con su propia función de render (ver
+  // renderEqFichaHorometro): cargar la lectura de hoy pisaba acá mismo los
+  // <input> de Marca/Modelo/Año/etc. con lo ya guardado, borrando lo que se
+  // hubiera tipeado sin apretar todavía "Guardar datos". (Mateo, 22/12/26:
+  // "cargué datos de la máquina nueva y cuando cargué las horas me borraste
+  // todo lo demás".)
+  h+=`<div id="eq-ficha-horometro" style="background:var(--bg3);border-radius:8px;padding:.55rem .7rem;margin:.9rem 0;font-size:.8rem;color:var(--txt2)"></div>`;
   h+=`<button onclick="guardarDatosEq()" class="btn-nuevo" style="width:100%;padding:10px;margin-top:.3rem">Guardar datos</button>`;
   if(ROL_ACTUAL!=='taller'){
     h+=`<div style="margin-top:1rem;padding-top:.8rem;border-top:1px solid var(--border2)">
@@ -14853,6 +14855,17 @@ function renderEqFichaDatos(){
       </div>`;
   }
   document.getElementById('eq-ficha-cont').innerHTML=h;
+  renderEqFichaHorometro();
+}
+function renderEqFichaHorometro(){
+  const eq=EQUIPOS.find(e=>e.id===eqFichaId); if(!eq) return;
+  const cont=document.getElementById('eq-ficha-horometro'); if(!cont) return;
+  const horas = horasDeEquipo(eq.id);
+  const d = EQ_CHECKLIST[eq.id] || {};
+  const fmtF = s => { if(!s) return ''; const[y,m,dd]=String(s).split('-'); return dd?`${dd}/${m}/${y}`:s; };
+  cont.innerHTML = `<b style="color:var(--txt)">Horómetro:</b> ${horas!==null?horas+' hs':'sin cargar'}${d.fecha?' · lectura del '+fmtF(d.fecha):''}${d.horasPor?' · '+d.horasPor:''}
+      ${d.horasPendienteDesde?'<div style="color:#b57d10;font-weight:700;margin-top:3px">Volvió el '+fmtF(d.horasPendienteDesde)+' y quedó sin anotar.</div>':''}
+      <button onclick="cargarHorasDeEstaFicha()" class="btn-lim" style="width:100%;padding:6px;font-size:.78rem;margin-top:.5rem">Cargar la lectura de hoy</button>`;
 }
 async function guardarDatosEq(){
   const eq=EQUIPOS.find(e=>e.id===eqFichaId); if(!eq) return;
@@ -14986,7 +14999,7 @@ async function cargarHorasDeEstaFicha(){
   if(horas===null) return;
   guardarHorasEquipo(eq.id, horas, hoyISO(), null, 'otro');
   marcarAccionUndo(`Cargar ${horas} hs de "${eq.nombre}"`, 'equipos');
-  renderEqFichaDatos();
+  renderEqFichaHorometro();
   renderDashboard();
 }
 
