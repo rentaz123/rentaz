@@ -8458,7 +8458,12 @@ function renderDashboard(){
   const porFechaYHora=(campoFecha,campoHora)=>(a,b)=>
     (a[campoFecha]||'').localeCompare(b[campoFecha]||'') ||
     (a[campoHora]||'99:99').localeCompare(b[campoHora]||'99:99');
-  const alqHoyList=ALQUILERES.filter(a=>a.inicio===hoyStr2 && a.activo!==false && !a.modoHoras && !a.pausado).sort(porFechaYHora('inicio','horaEntrega'));
+  // !a.retiroFisicoFecha: si taller ya confirmó que volvió (ciclo completo, aunque haya
+  // arrancado hoy mismo — ej. un retiro anticipado el mismo día), ya está resuelto y no
+  // tiene sentido seguir mostrándolo como "arranca hoy" con el aviso de carga. Mateo,
+  // 22/12/26: el caso de Lagger/Marketlift S-19, cerrado con retiro anticipado, seguía
+  // apareciendo acá con "Cargar el 21/12... — un día antes de que arranque".
+  const alqHoyList=ALQUILERES.filter(a=>a.inicio===hoyStr2 && a.activo!==false && !a.modoHoras && !a.pausado && !a.retiroFisicoFecha).sort(porFechaYHora('inicio','horaEntrega'));
   // Separada en dos: lo que arranca el resto de ESTA semana (se va actualizando día a día,
   // achicándose a medida que pasan los días) y lo que arranca la semana QUE VIENE completa.
   // Mismos descartes que "Arrancan hoy", que los tenía y estas dos no: un alquiler
