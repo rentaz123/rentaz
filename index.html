@@ -1605,6 +1605,7 @@ if ('serviceWorker' in navigator) {
             <option value="genie2032">Genie GS-2032 (8m)</option>
             <option value="zoomlion">Zoomlion ZS-0607 (8m)</option>
             <option value="jlg">JLG ES (10m)</option>
+            <option value="aloe100n">Alo E-100N (10m)</option>
             <option value="genie3246">Genie GS-3246 (12m)</option>
             <option value="alo140w">Alo 140W (14m)</option>
             <option value="alo160w">Alo 160W (16m) — PESADA</option>
@@ -1682,6 +1683,7 @@ if ('serviceWorker' in navigator) {
                 <option value="genie2032">Genie GS-2032 (8m)</option>
                 <option value="zoomlion">Zoomlion ZS-0607 (8m)</option>
                 <option value="jlg">JLG ES (10m)</option>
+                <option value="aloe100n">Alo E-100N (10m)</option>
                 <option value="genie3246">Genie GS-3246 (12m)</option>
                 <option value="alo140w">Alo 140W (14m)</option>
                 <option value="alo160w">Alo 160W (16m) — PESADA</option>
@@ -8404,7 +8406,12 @@ function renderDashboard(){
   // lo pactado. Cada una es una máquina que no se puede alquilar sin que se note.
   // El cartel se va solo cuando no queda ninguna; no hay que acordarse de sacarlo.
   const cajaPD=document.getElementById('dash-puesta-al-dia');
-  if(cajaPD){
+  // Es un tema de plata (el repaso termina en "Volvió antes" → cuánto cobrar/descontar):
+  // lo ve oficina, no taller. Mateo, 22/12/26: "Alex vio que le decía cuántos días
+  // cobrar" — este cartel y "Repasar la flota" no tenían el chequeo que sí tiene el
+  // resto de la app (ver el cartel de cobro pendiente, más abajo).
+  if(cajaPD && esTallerVista()){ cajaPD.innerHTML=''; }
+  else if(cajaPD){
     const hoyPD=hoyISO();
     const trabadas=alq.filter(x=>{
       const a=x.r.alquiler; if(!a || !a.inicio) return false;
@@ -11114,6 +11121,7 @@ const PRECIOS={
   genie2032:{dia:145000,sem:725000,mes:2465000,hora:null,nombre:'Genie GS-2032 (8m)'},
   zoomlion:{dia:145000,sem:725000,mes:2465000,hora:null,nombre:'Zoomlion ZS-0607 (8m)'},
   jlg:{dia:160000,sem:800000,mes:2720000,hora:null,nombre:'JLG ES (10m)'},
+  aloe100n:{dia:160000,sem:800000,mes:2720000,hora:null,nombre:'Alo E-100N (10m)'},
   genie3246:{dia:175000,sem:875000,mes:2975000,hora:null,nombre:'Genie GS-3246 (12m)'},
   alo140w:{dia:190000,sem:950000,mes:3230000,hora:null,nombre:'Alo 140W (14m)'},
   alo160w:{dia:205000,sem:1025000,mes:3485000,hora:null,nombre:'Alo 160W (16m)'},
@@ -11137,6 +11145,7 @@ const PRECIOS_USD = {
   genie2032:{dia:95},
   zoomlion:{dia:95},
   jlg:{dia:105},
+  aloe100n:{dia:105},
   genie3246:{dia:115},
   alo140w:{dia:125},
   alo160w:{dia:135},
@@ -12997,6 +13006,7 @@ const TIPO_META={
   genie2032:{categoria:'tijera',altura:8,pesada:false},
   zoomlion:{categoria:'tijera',altura:8,pesada:false},
   jlg:{categoria:'tijera',altura:10,pesada:false},
+  aloe100n:{categoria:'tijera',altura:10,pesada:false},
   genie3246:{categoria:'tijera',altura:12,pesada:false},
   alo140w:{categoria:'tijera',altura:14,pesada:false},
   alo160w:{categoria:'tijera',altura:16,pesada:false},
@@ -13283,6 +13293,20 @@ function agregarSegundaMls19(){
   localStorage.setItem('rtz_fix_mls19_2', '1');
   return cambiado;
 }
+// Corrección puntual: "Alo E-100N" se cargó eligiendo el tipo "jlg" (10m) porque no
+// existía un tipo propio todavía — Mateo, 22/12/26: tiene equipos de la misma altura
+// nominal pero con distinta altura real de trabajo, así que necesitan tipos separados
+// para tener su propio precio/nombre/altura real en vez de compartir los de JLG ES.
+function corregirTipoAloE100N(){
+  if(localStorage.getItem('rtz_fix_aloe100n_tipo')) return false;
+  let cambiado=false;
+  EQUIPOS.forEach(e=>{
+    if(e.tipo==='jlg' && /^alo\s*e[\s-]?100n/i.test(e.nombre||'')){ e.tipo='aloe100n'; cambiado=true; }
+  });
+  localStorage.setItem('rtz_fix_aloe100n_tipo', '1');
+  return cambiado;
+}
+
 // IMPORTANTE — LECCIÓN APRENDIDA (04/08/2026): las correcciones de flota de arriba
 // ANTES corrían de inmediato al cargar la página (como IIFE) y una de ellas llamaba a
 // sincronizarFirebase() ahí mismo. Eso es peligroso: al abrir la app, EQUIPOS/ALQUILERES/
@@ -13301,7 +13325,8 @@ function agregarSegundaMls19(){
 function ejecutarMigracionesFlota(){
   const cambio1 = corregirCategoriaHaulotte();
   const cambio2 = agregarSegundaMls19();
-  if(cambio1 || cambio2){ localStorage.setItem('rtz_eq', JSON.stringify(EQUIPOS)); sincronizarFirebase(); }
+  const cambio3 = corregirTipoAloE100N();
+  if(cambio1 || cambio2 || cambio3){ localStorage.setItem('rtz_eq', JSON.stringify(EQUIPOS)); sincronizarFirebase(); }
 }
 
 // Migración: alquileres que ya estaban cargados para HOY antes de que existiera
@@ -14316,6 +14341,7 @@ function pdReiniciarRepaso(){
   renderPuestaAlDia();
 }
 function abrirPuestaAlDia(){
+  if(esTallerVista()) return; // es un tema de plata — ver nota en renderDashboard
   document.getElementById('modal-puesta-al-dia').style.display='flex';
   renderPuestaAlDia();
 }
@@ -22517,13 +22543,18 @@ function ajusteRetiroAnt(a, diasReales){
 
 async function marcarRetiroAnticipado(id){
   const a=ALQUILERES.find(x=>x.id===id); if(!a) return;
+  if(esTallerVista()){ alert('Esto lo define oficina.'); return; } // tema de plata — ver nota en renderDashboard
   if(a.abierto){ abrirModalCerrarAbierto(id); return; }
   retiroAntId = id;
   const fmtD=str=>{const[y,m,d]=String(str).split('-');return`${d}/${m}/${y.slice(2)}`;};
 
-  // El cuadro arranca con el día que marcó taller, no con hoy.
+  // El cuadro arranca con el día que marcó taller, no con hoy. Pero si oficina ya
+  // había avisado a taller que retire (pickupPendienteDesde = cuándo el cliente
+  // confirmó), esa es la fecha que manda para facturar, no el día en que taller
+  // finalmente pasó a buscarlo. (Mateo, 22/12/26.)
   const corte = hastaCuandoCorreAlq(a);
-  document.getElementById('retant-fecha').value = corte.fecha;
+  const fechaSugerida = (a.pickupPendienteDesde && fechaValidaApp(a.pickupPendienteDesde)) ? a.pickupPendienteDesde : corte.fecha;
+  document.getElementById('retant-fecha').value = fechaSugerida;
   document.getElementById('retant-hora').value = corte.volvio
     ? (a.retiroFisicoHora || a.horaRetiro || a.horaEntrega || '08:00')
     : (a.horaRetiro || a.horaEntrega || '08:00');
@@ -23175,10 +23206,16 @@ async function marcarVueltaDeTaller(id){
 
   await pedirHorasAlVolver(a, fecha);
 
-  const volvioAntes = a.fin && fechaValidaApp(a.fin) && fecha < a.fin;
+  // La fecha que define cuánto se cobra es la que OFICINA avisó a taller (cuándo el
+  // cliente confirmó que terminaba), no el día en que taller finalmente pasó a
+  // buscarlo — si Rentaz se demora unos días por logística, eso es cuestión nuestra,
+  // no del cliente. (Mateo, 22/12/26.) Si no hay ese dato (taller marcó la vuelta sin
+  // que oficina avisara antes), se sigue usando la fecha física como siempre.
+  const fechaBase = (a.pickupPendienteDesde && fechaValidaApp(a.pickupPendienteDesde)) ? a.pickupPendienteDesde : fecha;
+  const volvioAntes = a.fin && fechaValidaApp(a.fin) && fechaBase < a.fin;
   if(a.abierto || volvioAntes){
     a.cobroPendiente = {
-      desde: fecha,
+      desde: fechaBase,
       marcadoPor: a.retiroFisicoPor,
       marcadoEn: Date.now(),
       motivo: a.abierto ? 'abierto' : 'volvio-antes'
