@@ -11195,6 +11195,23 @@ function guardarPreciosOverride(){
   localStorage.setItem('rtz_precios_override', JSON.stringify(PRECIOS_OVERRIDE));
   sincronizarFirebase();
 }
+// Altura REAL de trabajo de cada modelo (ej: una tijera "8m" que en la ficha técnica
+// llega a 7,8m) — opcional, se va cargando de a poco por modelo. Mateo, 22/12/26:
+// "hay algunas tijeras que llegan a 7,8 en lugar de 8mts... quiero agregarlo entre
+// paréntesis en los presupuestos". Vive en PRECIOS_OVERRIDE (mismo mecanismo que los
+// precios: por tipo, editable y ya sincronizado) para no sumar otra estructura más.
+function alturaRealTipo(tipo){
+  const v = PRECIOS_OVERRIDE[tipo] && PRECIOS_OVERRIDE[tipo].alturaReal;
+  return (v!==undefined && v!==null && v!=='') ? v : null;
+}
+function setAlturaRealTipo(tipo, val, input){
+  if(!PRECIOS_OVERRIDE[tipo]) PRECIOS_OVERRIDE[tipo]={};
+  const limpio = String(val||'').trim().replace(',','.');
+  const num = limpio==='' ? null : parseFloat(limpio);
+  PRECIOS_OVERRIDE[tipo].alturaReal = (num==null || isNaN(num)) ? null : num;
+  guardarPreciosOverride();
+  avisarGuardado(input);
+}
 // Valores en dolares editados a mano. Se guardan aparte de PRECIOS_USD (que queda como
 // base) y se combinan al vuelo, igual que PRECIOS / PRECIOS_OVERRIDE.
 let PRECIOS_USD_OVERRIDE = JSON.parse(localStorage.getItem('rtz_precios_usd_override') || '{}');
@@ -11437,6 +11454,10 @@ function renderPrecios(){
         <div><label class="flabel">Mes</label><input type="text" inputmode="numeric" class="campo-plata" value="${p.mes!=null?miles(p.mes):''}" placeholder="—" onfocus="alEditarPlata(this)" oninput="alEscribirPlata(this)" onchange="setPrecioOverride('${tipo}','mes',this.value,this)"></div>`}
         <div><label class="flabel">Hora</label><input type="text" inputmode="numeric" class="campo-plata" value="${p.hora!=null?miles(p.hora):''}" placeholder="—" onfocus="alEditarPlata(this)" oninput="alEscribirPlata(this)" onchange="setPrecioOverride('${tipo}','hora',this.value,this)"></div>
       </div>
+      ${(TIPO_META[tipo] && TIPO_META[tipo].categoria!=='autoelevador') ? `<div style="margin-top:.6rem;max-width:200px">
+        <label class="flabel">Altura real (final, según ficha técnica)</label>
+        <input type="text" inputmode="decimal" placeholder="ej: 7,8 — vacío si no difiere" value="${alturaRealTipo(tipo)!=null?String(alturaRealTipo(tipo)).replace('.',','):''}" onchange="setAlturaRealTipo('${tipo}',this.value,this)">
+      </div>` : ''}
     </div>`;
   }).join('') + (esTaller ? '' : `<p style="font-size:.75rem;color:var(--txt3);margin-top:.5rem">Los cambios se guardan solos al salir de cada campo. Dejá "Semana", "Mes" u "Hora" vacío si ese equipo no maneja esa tarifa.</p>`);
 
@@ -13181,7 +13202,9 @@ function descripcionEquipoPDF(tipo){
   const catTxt=CAT_LBL[meta.categoria]||meta.categoria;
   const modelo=(p.nombre||'').replace(/\s*\([^)]*\)\s*$/,'').trim(); // saca el "(Xm)" final, ya lo decimos aparte
   const pesadaTxt=meta.pesada?' (pesada)':'';
-  return `${catTxt} ${meta.altura}m de altura de trabajo — ${modelo}${pesadaTxt}`;
+  const alturaReal=alturaRealTipo(tipo);
+  const alturaRealTxt=alturaReal?` (${String(alturaReal).replace('.',',')}m final real)`:'';
+  return `${catTxt} ${meta.altura}m de altura de trabajo${alturaRealTxt} — ${modelo}${pesadaTxt}`;
 }
 let ALQUILERES=JSON.parse(localStorage.getItem('rtz_alq')||'[]');
 
