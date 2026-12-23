@@ -4149,7 +4149,7 @@ function avisarRetirosPendientesNuevos(previos, actuales){
   // Mateo, 16/12/26: "que quede claro cuándo es la fecha que el cliente confirmó" — no
   // alcanza con poner la fecha, hay que dejar explícito que un retiro futuro NO es para
   // hoy (fue justo la confusión con la tijera de Papel Técnica).
-  const cuandoDe = a => retiroEsParaHoyOAntes(a) ? 'HOY' : `el ${fmtFechaCot(a.retiradoAnticipado||a.fechaRetiro||a.fin)} — NO es para hoy`;
+  const cuandoDe = a => retiroEsParaHoyOAntes(a) ? 'HOY' : `el ${fmtFechaCot(a.pickupPendienteDesde||a.retiradoAnticipado||a.fechaRetiro||a.fin)} — NO es para hoy`;
   let txt;
   if(nuevos.length===1){
     txt = `Retiro pendiente: ${nuevos[0].equipoNombre} — ${nuevos[0].cliente} · se retira ${cuandoDe(nuevos[0])}`;
@@ -8222,7 +8222,9 @@ function pendientesDeRetiro(){
 // decide "es para hoy" (o ya venció), para que el aviso, la franja fija y el cartel del
 // Dashboard usen siempre el mismo criterio y no se desincronicen entre sí.
 function retiroEsParaHoyOAntes(a){
-  const fecha = a.retiradoAnticipado||a.fechaRetiro||a.fin;
+  // pickupPendienteDesde primero: es la fecha REAL que confirmó el cliente (puede ser
+  // antes o después de a.fin), no la fecha pactada del contrato.
+  const fecha = a.pickupPendienteDesde||a.retiradoAnticipado||a.fechaRetiro||a.fin;
   return !fecha || fecha<=hoyISO();
 }
 
@@ -8695,7 +8697,7 @@ function renderDashboard(){
   document.getElementById('dc-para-retirar').style.display = paraRetirarList.length ? 'block' : 'none';
   document.getElementById('dash-para-retirar-container').innerHTML = paraRetirarList.length
     ? paraRetirarList.map(a=>{
-        const fechaRef = a.retiradoAnticipado||a.fechaRetiro||a.fin;
+        const fechaRef = a.pickupPendienteDesde||a.retiradoAnticipado||a.fechaRetiro||a.fin;
         // Si el mismo equipo ya figura en OTRO alquiler que arranca después de esta fecha,
         // puede ser que taller ya lo retiró en la práctica y lo volvió a llevar —solo falta
         // este click para cerrar el contrato viejo— PERO si ese otro alquiler todavía tiene
@@ -8719,7 +8721,7 @@ function renderDashboard(){
         <div style="width:11px;height:11px;border-radius:50%;background:var(--rojo);flex-shrink:0"></div>
         <div class="pago-info">
           <div class="pago-concepto" style="font-size:1rem">${a.equipoNombre}</div>
-          <div class="pago-meta" style="font-size:.85rem;margin-top:3px">${a.cliente} · ${a.retiradoAnticipado?'Retiro anticipado '+fmtD2(a.retiradoAnticipado)+' '+(a.horaRetiro||''):'Retiro '+fmtD2(a.fechaRetiro||a.fin)+' '+(a.horaRetiro||'')}</div>
+          <div class="pago-meta" style="font-size:.85rem;margin-top:3px">${a.cliente} · Retiro ${fmtD2(a.pickupPendienteDesde||a.fechaRetiro||a.fin)}${a.horaRetiro?' '+a.horaRetiro:''}</div>
           ${vistoInfo}
           ${avisoOtro}
         </div>
@@ -13771,6 +13773,63 @@ function parseFechaCorta(txt, hoyStr){
   if(existe(anioHoy) && iso(anioHoy) <= hoyStr) return iso(anioHoy);
   if(existe(anioHoy-1)) return iso(anioHoy-1);
   return existe(anioHoy) ? iso(anioHoy) : null;
+}
+
+// Espejo de parseFechaCorta pero para el FUTURO: si al día/mes tecleado con el año
+// actual ya pasó, no hay que asumir "entonces fue el año pasado" (eso vale para hechos
+// ya ocurridos) sino "entonces es el año que viene" — acá se está pidiendo cuándo
+// retiran, no cuándo pasó algo.
+function parseFechaCortaFutura(txt, hoyStr){
+  hoyStr = hoyStr || hoyISO();
+  const m = String(txt||'').trim().match(/^(\d{1,2})\s*[\/\-\.]\s*(\d{1,2})(?:\s*[\/\-\.]\s*(\d{2,4}))?$/);
+  if(!m) return null;
+  const dia = parseInt(m[1],10), mes = parseInt(m[2],10);
+  if(dia<1 || dia>31 || mes<1 || mes>12) return null;
+  const iso = anio => `${anio}-${String(mes).padStart(2,'0')}-${String(dia).padStart(2,'0')}`;
+  const existe = anio => { const d=new Date(iso(anio)+'T00:00:00'); return d.getFullYear()===anio && d.getMonth()===mes-1 && d.getDate()===dia; };
+  if(m[3]){
+    let anio = parseInt(m[3],10);
+    if(anio < 100) anio += 2000;
+    return existe(anio) ? iso(anio) : null;
+  }
+  const anioHoy = parseInt(hoyStr.slice(0,4),10);
+  if(existe(anioHoy) && iso(anioHoy) >= hoyStr) return iso(anioHoy);
+  if(existe(anioHoy+1)) return iso(anioHoy+1);
+  return existe(anioHoy) ? iso(anioHoy) : null;
+}
+
+// Para cuando el cliente avisa que retira el equipo: a diferencia de pedirFechaReal, acá
+// la fecha puede ser FUTURA (avisan hoy que pasan mañana) y además pide la hora — eso es
+// lo que taller tiene que ver claro en "Para retirar", sin tener que adivinar. Devuelve
+// {fecha,hora} o null si se cancela. Mateo, 23/12/26: sacó el botón "Marcar retiro
+// anticipado" del detalle del alquiler (confundía) — esto es lo único que queda: avisar
+// a taller con la fecha/hora que de verdad dijo el cliente.
+async function pedirFechaYHoraRetiro(pregunta, fechaSugerida){
+  const hoy = hoyISO();
+  fechaSugerida = fechaSugerida || hoy;
+  const fmtC = f => { const [y,mm,d]=f.split('-'); return `${d}/${mm}/${y.slice(2)}`; };
+  const esHoy = fechaSugerida===hoy;
+  let fecha = fechaSugerida;
+  if(!(await confirmSiNo(`${pregunta}\n\n¿Lo retiran ${esHoy?'hoy, '+fmtC(hoy):'el '+fmtC(fechaSugerida)}?`, {si:'Sí, esa fecha', no:'No, otro día'}))){
+    let ok=false;
+    for(let intento=0; intento<5 && !ok; intento++){
+      const txt = prompt('¿Qué día lo van a retirar? Escribilo como día/mes — por ejemplo 25/9', '');
+      if(txt===null || !txt.trim()) return null;
+      const f = parseFechaCortaFutura(txt, hoy);
+      if(!f){ alert('No entendí esa fecha.\n\nEscribila como día/mes, por ejemplo: 25/9'); continue; }
+      fecha = f; ok=true;
+    }
+    if(!ok) return null;
+  }
+  let hora='';
+  for(let intento=0; intento<5; intento++){
+    const txt = prompt('¿A qué hora? Escribila como hh:mm — por ejemplo 15:30 (dejala vacía si todavía no se sabe)', '');
+    if(txt===null) return null;
+    if(!txt.trim()){ hora=''; break; }
+    if(/^\d{1,2}:\d{2}$/.test(txt.trim())){ hora=txt.trim(); break; }
+    alert('No entendí esa hora.\n\nEscribila como hh:mm, por ejemplo: 15:30');
+  }
+  return {fecha, hora};
 }
 
 // Pregunta "¿fue hoy?" y, si no, pide el día. Devuelve 'aaaa-mm-dd' o null si se cancela
@@ -20341,10 +20400,6 @@ function verDetalleAlq(id){
       </div>`;
     botones+=`<button onclick="marcarEquipoRetiradoFisico(${a.id})" class="btn-nuevo" style="flex:1;padding:8px;font-size:.8rem">Marcar equipo retirado</button>`;
   }
-  if(!a.retiradoAnticipado && !a.abierto && a.fin>=hoy){
-    if(!esTallerVista()) botones+=`<button onclick="marcarRetiroAnticipado(${a.id})" class="btn-lim" title="Usar solo si el alquiler YA tiene fecha de retiro fija y el cliente lo devuelve ANTES de esa fecha" style="flex:1;padding:8px;font-size:.8rem">Marcar retiro anticipado</button>
-    <div style="width:100%;font-size:.72rem;color:var(--txt3);margin:-4px 0 2px">Usar cuando el cliente devuelve el equipo antes de la fecha ya pactada.</div>`;
-  }
   if(!a.retiradoAnticipado){
     if(a.pausado){
       if(!esTallerVista()) botones+=`<button onclick="reanudarAlq(${a.id})" class="btn-nuevo" style="flex:1;padding:8px;font-size:.8rem;background:#e5a83b">▶️ Reanudar alquiler</button>`;
@@ -22994,13 +23049,13 @@ async function continuarCerrarAlquilerAbierto(){
 async function avisarTallerRetiro(id){
   const a=ALQUILERES.find(x=>x.id===id); if(!a) return;
   if(a.pickupPendiente){ alert('Ya está avisado — taller lo tiene pendiente en "Para retirar".'); return; }
-  const clienteConfirmo = await confirmSiNo(
+  const datos = await pedirFechaYHoraRetiro(
     `¿El cliente YA llamó o avisó que hay que retirar "${a.equipoNombre}" (${a.cliente})?\n\n`+
-    `Esto le avisa a taller que vaya a buscarlo ahora. Confirmá solo si el cliente ya lo pidió — no "por las dudas", porque taller puede terminar yendo a buscar un equipo que el cliente todavía está usando.`,
-    {si:'Sí, el cliente ya lo confirmó', no:'Todavía no'});
-  if(!clienteConfirmo) return;
+    `Esto le avisa a taller que vaya a buscarlo. Confirmá solo si el cliente ya lo pidió — no "por las dudas", porque taller puede terminar yendo a buscar un equipo que el cliente todavía está usando.`);
+  if(!datos) return;
   a.pickupPendiente=true;
-  a.pickupPendienteDesde=hoyISO();
+  a.pickupPendienteDesde=datos.fecha;
+  a.horaRetiro=datos.hora||'';
   // Quién avisó. Sin esto, el cartel rojo del detalle aparecía sin dueño y no había
   // forma de distinguir un aviso de verdad de uno que se marcó solo al vencer la
   // fecha (ver autoMarcarPendientesDeRetiro). Mateo, 13/11/26.
@@ -23039,14 +23094,15 @@ async function marcarRetiroVisto(id){
 async function confirmarRetiroConCliente(id){
   const a=ALQUILERES.find(x=>x.id===id); if(!a) return;
   if(!a.retiroAConfirmar){ alert('Este alquiler no tiene un retiro esperando confirmación.'); return; }
-  const clienteConfirmo = await confirmSiNo(
+  const datos = await pedirFechaYHoraRetiro(
     `¿Ya hablaste con el cliente y confirmó que "${a.equipoNombre}" (${a.cliente}) está terminado de usar y hay que retirarlo?\n\n`+
     `Recién ahí taller lo va a ver en "Para retirar" y va a salir a buscarlo. Confirmá solo si ya lo hablaste con el cliente.`,
-    {si:'Sí, ya lo confirmé con el cliente', no:'Todavía no lo llamé'});
-  if(!clienteConfirmo) return;
+    a.retiroAConfirmarDesde);
+  if(!datos) return;
   a.retiroAConfirmar=false;
   a.pickupPendiente=true;
-  a.pickupPendienteDesde=a.retiroAConfirmarDesde;
+  a.pickupPendienteDesde=datos.fecha;
+  a.horaRetiro=datos.hora||'';
   a.retiroAConfirmarDesde=null;
   a.pickupPendientePor = nombreUsuarioActual() || '';
   // Mismo motivo que en avisarTallerRetiro: "visto" es por ciclo, no queda de un retiro anterior.
