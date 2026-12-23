@@ -8719,7 +8719,7 @@ function renderDashboard(){
         <div style="width:11px;height:11px;border-radius:50%;background:var(--rojo);flex-shrink:0"></div>
         <div class="pago-info">
           <div class="pago-concepto" style="font-size:1rem">${a.equipoNombre}</div>
-          <div class="pago-meta" style="font-size:.85rem;margin-top:3px">${a.cliente} · ${a.retiradoAnticipado?'Retiro anticipado '+fmtD2(a.retiradoAnticipado):'Retiro '+fmtD2(a.fechaRetiro||a.fin)+' '+(a.horaRetiro||'')}</div>
+          <div class="pago-meta" style="font-size:.85rem;margin-top:3px">${a.cliente} · ${a.retiradoAnticipado?'Retiro anticipado '+fmtD2(a.retiradoAnticipado)+' '+(a.horaRetiro||''):'Retiro '+fmtD2(a.fechaRetiro||a.fin)+' '+(a.horaRetiro||'')}</div>
           ${vistoInfo}
           ${avisoOtro}
         </div>
@@ -22684,6 +22684,9 @@ async function confirmarRetiroAnticipado(){
     // está de vuelta en el depósito (mismo flujo que un retiro normal).
     a.pickupPendiente=true;
     a.pickupPendienteDesde=fecha;
+    // La hora que se tildó acá es la que taller ve en "Para retirar", sin tener que
+    // entrar al detalle. Mateo, 23/12/26.
+    a.horaRetiro=hora;
     a.pickupPendientePor=null;   // quien aviso: solo lo pone avisarTallerRetiro
     // Si este alquiler ya había pasado por un ciclo completo antes, hay que limpiar el
     // retiro viejo: si no, alqEstaActivoHoy() corta apenas ve retiroFisicoFecha con
