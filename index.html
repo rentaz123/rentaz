@@ -2760,6 +2760,18 @@ Presupuesto v&aacute;lido por 15 d&iacute;as, sujeto a disponibilidad de equipos
             <input type="text" id="alq-solicitante" placeholder="Ej: el cliente por WhatsApp, Walter, un empleado del cliente...">
           </div>
 
+          <!-- CONTACTO ADICIONAL PARA EL MAIL DE SALIDA: Mateo, 29/12/26 — cuando el que
+               contrata o recibe el equipo no es nadie de la empresa cliente (ej: un pintor
+               contratado por una empresa externa), este mail recibe un aviso de salida
+               APARTE del que se le manda al cliente — nunca en copia (CC), para que ninguno
+               vea la dirección del otro. Queda SOLO en este alquiler, nunca en la ficha del
+               cliente, así no se arrastra a futuros contratos de esa empresa. -->
+          <div style="margin-bottom:.7rem">
+            <label class="flabel">Mail de un contacto adicional para avisar la salida (opcional)</label>
+            <input type="text" id="alq-contacto-mail" placeholder="Ej: el mail del pintor que recibe el equipo">
+            <div style="font-size:.72rem;color:var(--txt3);margin-top:3px">Le llega un mail aparte, independiente del que recibe el cliente — ninguno ve la dirección del otro.</div>
+          </div>
+
           <!-- OBS -->
           <div style="margin-bottom:.7rem">
             <label class="flabel">Observaciones (opcional)</label>
@@ -10155,8 +10167,7 @@ function calcBasePorTipo(tipo, dias, clasica){
   if(soloDia || dias<=4||!p.sem){
     base=dias*p.dia;
     perLabel=`${dias} día${dias>1?'s':''}`;
-    if(!p.sem&&dias>=5)perLabel=`${dias} días (precio diario)`;
-    else if(soloDia&&dias>4&&p.sem)perLabel=`${dias} días (tarifa diaria)`;
+    if(soloDia&&dias>4&&p.sem)perLabel=`${dias} días (tarifa diaria)`;
   } else {
     let semanas=Math.floor(dias/7);
     let resto=dias%7;
@@ -10191,7 +10202,7 @@ function agregarEquipoExtraCot(){
   // salen de las fechas y el presupuesto aclara en qué fechas va. Ver fechasEquipoExtra.
   // Mateo, 17/12/26: cada equipo que se agrega trae su PROPIO flete automáticamente
   // (fleteCfg, "Sin flete" por defecto) — ya no hay que activar nada aparte.
-  cotEquiposExtra.push({tipo, dias:diasDefault, desde:'', hasta:'', fleteCfg:{modo:'sin'}});
+  cotEquiposExtra.push({tipo, dias:diasDefault, desde:'', hasta:'', fleteCfg:{modo:'sin'}, paqOn:false, paqDias:[], paqOtro:''});
   sel.value='';
   renderEquiposExtraCot();
   actualizarUIFlete();
@@ -10264,11 +10275,19 @@ function setFleteExtra(i, modo){
   renderEquiposExtraCot();
   cotizar();
 }
-// Guarda un campo del flete propio de un equipo adicional (destino elegido, o nombre/
-// monto cuando el transportista es "Otro").
+// Cambia "precio fijo" / "por km" del flete propio de un equipo adicional (Rosso/Zapater).
+function setFleteExtraModo(i, modo){
+  const it=cotEquiposExtra[i]; if(!it||!it.fleteCfg) return;
+  it.fleteCfg.destModo=modo;
+  renderEquiposExtraCot();
+  cotizar();
+}
+// Guarda un campo del flete propio de un equipo adicional (destino elegido; localidad/km
+// cuando es "por km"; o nombre/monto cuando el transportista es "Otro").
 function actualizarFleteExtraCampo(i, campo, val){
   const it=cotEquiposExtra[i]; if(!it||!it.fleteCfg) return;
-  it.fleteCfg[campo] = campo==='otroMonto' ? (parseFloat(val)||0) : val;
+  const esNumerico = campo==='otroMonto' || campo==='rossoKmVal' || campo==='zapaterKmVal';
+  it.fleteCfg[campo] = esNumerico ? (parseFloat(val)||0) : val;
   cotizar();
 }
 /* Calcula el flete PROPIO de un equipo adicional a partir de su fleteCfg. Reemplaza al
@@ -10284,6 +10303,21 @@ function fleteValorExtra(it){
   // de "Otro"), solo el destino. Mismo texto que usa siempre el equipo principal.
   if(f.modo==='otro'){
     return {val:f.otroMonto||0, label:'Traslado ida y vuelta', incompleto:false};
+  }
+  // "Por km" (Mateo, 29/12/26): mismo mecanismo que el flete principal (ver fleteMode
+  // 'rosso'/'zapater' en cotizar()), pero con la localidad y los km propios de ESTE
+  // equipo — antes acá solo se podía elegir uno de los 3 destinos a precio fijo.
+  if((f.modo==='rosso'||f.modo==='zapater') && f.destModo==='km'){
+    const esPesada = f.modo==='rosso' ? PESADAS.includes(it.tipo) : PESADAS_ZAPATER.includes(it.tipo);
+    const kmInput = parseFloat(f.modo==='rosso'?f.rossoKmVal:f.zapaterKmVal)||0;
+    if(!kmInput) return {val:0, label:'', incompleto:true};
+    const tkm = f.modo==='rosso'
+      ? (esPesada?fleteKmParam('pesada'):fleteKmParam('liviana'))
+      : (esPesada?fleteKmParam('zapaterPesada'):fleteKmParam('zapaterLiviana'));
+    const kmTotal=(kmInput+fleteKmParam('kmExtra'))*2;
+    const conRecargo=kmTotal*tkm*(1+fleteKmParam('recargo')/100);
+    const loc = ((f.modo==='rosso'?f.rossoKmLocalidad:f.zapaterKmLocalidad)||'').trim();
+    return {val:Math.round(conRecargo), label:'Traslado ida y vuelta'+(loc?' '+loc:''), incompleto:false};
   }
   const valStr = f.modo==='alejandro'?f.alejDest : f.modo==='rosso'?f.rossoDest : f.zapaterDest;
   if(!valStr) return {val:0, label:'', incompleto:true};
@@ -10327,8 +10361,28 @@ function renderEquiposExtraCot(){
       </div>
       <div style="display:flex;align-items:center;gap:6px;margin-top:4px">
         <label style="font-size:.75rem;color:var(--txt2);white-space:nowrap">Días de este equipo:</label>
-        <input type="number" min="1" max="365" value="${dias}" ${conFechas?'disabled':''} onchange="actualizarDiasEquipoExtra(${i},this.value)" style="width:70px;padding:4px 6px;font-size:.78rem">
+        <input type="number" min="1" max="365" value="${dias}" ${conFechas||it.paqOn?'disabled':''} onchange="actualizarDiasEquipoExtra(${i},this.value)" style="width:70px;padding:4px 6px;font-size:.78rem">
         <span style="font-size:.72rem;color:var(--txt3)">${r.perLabel}</span>
+      </div>
+      <!-- Varios paquetes para ESTE equipo puntual (Mateo, 29/12/26): mismo mecanismo que
+           "Pasar varios paquetes de este equipo" del equipo principal, pero acá cada
+           tarjeta guarda su propio tilde/días en el item (ver paquetesDiasExtra). -->
+      <div style="background:var(--bg2);border-radius:6px;padding:6px 8px;margin-top:5px">
+        <label style="display:flex;align-items:center;gap:6px;font-size:.78rem;font-weight:700;color:var(--txt);cursor:pointer">
+          <input type="checkbox" ${it.paqOn?'checked':''} onchange="toggleEquipoExtraPaquetes(${i})"> Pasar varios paquetes de este equipo también
+        </label>
+        ${it.paqOn?`<div style="margin-top:5px">
+          <div style="display:flex;flex-wrap:wrap;gap:10px">
+            <label style="display:flex;align-items:center;gap:4px;font-size:.76rem;cursor:pointer"><input type="checkbox" ${(it.paqDias||[]).includes(1)?'checked':''} onchange="toggleEquipoExtraPaqDia(${i},1)"> 1 día</label>
+            <label style="display:flex;align-items:center;gap:4px;font-size:.76rem;cursor:pointer"><input type="checkbox" ${(it.paqDias||[]).includes(7)?'checked':''} onchange="toggleEquipoExtraPaqDia(${i},7)"> 1 semana</label>
+            <label style="display:flex;align-items:center;gap:4px;font-size:.76rem;cursor:pointer"><input type="checkbox" ${(it.paqDias||[]).includes(15)?'checked':''} onchange="toggleEquipoExtraPaqDia(${i},15)"> 15 días</label>
+            <label style="display:flex;align-items:center;gap:4px;font-size:.76rem;cursor:pointer"><input type="checkbox" ${(it.paqDias||[]).includes(28)?'checked':''} onchange="toggleEquipoExtraPaqDia(${i},28)"> 1 mes</label>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;margin-top:6px">
+            <label style="font-size:.74rem;color:var(--txt2);white-space:nowrap">Otro paquete:</label>
+            <input type="number" min="1" max="365" placeholder="días" value="${it.paqOtro||''}" oninput="actualizarEquipoExtraPaqOtro(${i},this.value)" style="width:75px;padding:4px 6px;font-size:.76rem">
+          </div>
+        </div>`:''}
       </div>
       <!-- Fechas de ESTE equipo. Opcionales: si se cargan las dos, los días salen de
            ahí y el presupuesto aclara en qué fechas va esta máquina. -->
@@ -10354,9 +10408,18 @@ function renderEquiposExtraCot(){
           <button class="rb${f.modo==='zapater'?' sel':''}" onclick="setFleteExtra(${i},'zapater')" style="flex:1;font-size:.72rem;padding:5px">Zapater</button>
           <button class="rb${f.modo==='otro'?' sel':''}" onclick="setFleteExtra(${i},'otro')" style="flex:1;font-size:.72rem;padding:5px">Otro</button>
         </div>
+        <!-- "Por km" (Mateo, 29/12/26): mismo mecanismo que el flete principal — antes acá
+             solo se podía elegir uno de los 3 destinos a precio fijo. Alejandro no tiene
+             "por km" (nunca lo tuvo tampoco en el flete principal). -->
+        ${(f.modo==='rosso'||f.modo==='zapater')?`<select onchange="setFleteExtraModo(${i},this.value)" style="width:100%;padding:5px 6px;font-size:.75rem;margin-bottom:5px">
+          <option value="fijo"${f.destModo!=='km'?' selected':''}>Precio fijo</option>
+          <option value="km"${f.destModo==='km'?' selected':''}>Por km</option>
+        </select>`:''}
         ${f.modo==='alejandro'?`<select onchange="actualizarFleteExtraCampo(${i},'alejDest',this.value)" style="width:100%;padding:5px 6px;font-size:.75rem">${opcionesDestinoExtra('alejandro',tipoPeso,f.alejDest)}</select>`:''}
-        ${f.modo==='rosso'?`<select onchange="actualizarFleteExtraCampo(${i},'rossoDest',this.value)" style="width:100%;padding:5px 6px;font-size:.75rem">${opcionesDestinoExtra('rosso',tipoPeso,f.rossoDest)}</select>`:''}
-        ${f.modo==='zapater'?`<select onchange="actualizarFleteExtraCampo(${i},'zapaterDest',this.value)" style="width:100%;padding:5px 6px;font-size:.75rem">${opcionesDestinoExtra('zapater',tipoPesoZapater,f.zapaterDest)}</select>`:''}
+        ${f.modo==='rosso' && f.destModo!=='km'?`<select onchange="actualizarFleteExtraCampo(${i},'rossoDest',this.value)" style="width:100%;padding:5px 6px;font-size:.75rem">${opcionesDestinoExtra('rosso',tipoPeso,f.rossoDest)}</select>`:''}
+        ${f.modo==='zapater' && f.destModo!=='km'?`<select onchange="actualizarFleteExtraCampo(${i},'zapaterDest',this.value)" style="width:100%;padding:5px 6px;font-size:.75rem">${opcionesDestinoExtra('zapater',tipoPesoZapater,f.zapaterDest)}</select>`:''}
+        ${f.modo==='rosso' && f.destModo==='km'?`<input type="text" placeholder="Localidad de destino" value="${f.rossoKmLocalidad||''}" onchange="actualizarFleteExtraCampo(${i},'rossoKmLocalidad',this.value)" style="width:100%;padding:5px 6px;font-size:.75rem;margin-bottom:5px"><input type="number" placeholder="Km según Google Maps (un tramo)" value="${f.rossoKmVal||''}" onchange="actualizarFleteExtraCampo(${i},'rossoKmVal',this.value)" style="width:100%;padding:5px 6px;font-size:.75rem">`:''}
+        ${f.modo==='zapater' && f.destModo==='km'?`<input type="text" placeholder="Localidad de destino" value="${f.zapaterKmLocalidad||''}" onchange="actualizarFleteExtraCampo(${i},'zapaterKmLocalidad',this.value)" style="width:100%;padding:5px 6px;font-size:.75rem;margin-bottom:5px"><input type="number" placeholder="Km según Google Maps (un tramo)" value="${f.zapaterKmVal||''}" onchange="actualizarFleteExtraCampo(${i},'zapaterKmVal',this.value)" style="width:100%;padding:5px 6px;font-size:.75rem">`:''}
         ${f.modo==='otro'?`<div style="display:flex;gap:6px"><input type="text" placeholder="Fletero" value="${f.otroNombre||''}" onchange="actualizarFleteExtraCampo(${i},'otroNombre',this.value)" style="flex:1;padding:5px 6px;font-size:.75rem"><input type="number" placeholder="$" value="${f.otroMonto||''}" oninput="actualizarFleteExtraCampo(${i},'otroMonto',this.value)" style="width:90px;padding:5px 6px;font-size:.75rem"></div>`:''}
       </div>
     </div>`;
@@ -10390,6 +10453,39 @@ function paquetesCotDias(){
   // forma de saltear el permiso temporal sin que nadie se entere.
   const topados = dias.map(d=>limitarDiasTaller(d)).filter(d=>d>0);
   return [...new Set(topados)].sort((a,b)=>a-b);
+}
+
+/* Mismo "varios paquetes" de arriba, pero para UN equipo adicional puntual (Mateo,
+   29/12/26: "si quiero pasar en el segundo equipo también 7 y 14 días"). Se guarda en
+   el propio item (it.paqOn/paqDias/paqOtro) en vez de leer checkboxes del DOM, porque
+   renderEquiposExtraCot() reconstruye el HTML de cada tarjeta en cada cambio — unos
+   checkboxes sueltos perderían el tilde apenas se tocara cualquier otra cosa. */
+function paquetesDiasExtra(it){
+  if(!it || !it.paqOn) return [];
+  const dias = (it.paqDias||[]).slice();
+  const otro = parseInt(it.paqOtro)||0;
+  if(otro>0) dias.push(otro);
+  const topados = dias.map(d=>limitarDiasTaller(d)).filter(d=>d>0);
+  return [...new Set(topados)].sort((a,b)=>a-b);
+}
+function toggleEquipoExtraPaquetes(i){
+  const it=cotEquiposExtra[i]; if(!it) return;
+  it.paqOn = !it.paqOn;
+  renderEquiposExtraCot();
+  cotizar();
+}
+function toggleEquipoExtraPaqDia(i, valor){
+  const it=cotEquiposExtra[i]; if(!it) return;
+  if(!it.paqDias) it.paqDias=[];
+  const v=parseInt(valor)||0;
+  const idx=it.paqDias.indexOf(v);
+  if(idx===-1) it.paqDias.push(v); else it.paqDias.splice(idx,1);
+  cotizar();
+}
+function actualizarEquipoExtraPaqOtro(i, val){
+  const it=cotEquiposExtra[i]; if(!it) return;
+  it.paqOtro = val;
+  cotizar();
 }
 
 // De qué destino es un valor del selector de Rosso. El "value" de cada opción es el
@@ -10520,8 +10616,7 @@ function cotizar(){
     const soloDia = ROL_ACTUAL==='taller' || tarifaClasicaCot();
     base=dias*p.dia;
     perLabel=`${dias} día${dias>1?'s':''}`;
-    if(!p.sem&&dias>=5)perLabel=`${dias} días (precio diario)`;
-    else if(soloDia&&dias>4&&p.sem)perLabel=`${dias} días (tarifa diaria)`;
+    if(soloDia&&dias>4&&p.sem)perLabel=`${dias} días (tarifa diaria)`;
   } else {
     // REGLA DE REDONDEO (definida con Mateo):
     // 1-4 días: precio por día.
@@ -10557,7 +10652,11 @@ function cotizar(){
     // digan todos lo mismo sin tener que rearmarlo tres veces.
     return {tipo:it.tipo, nombre:r.nombre, base:r.base, perLabel:r.perLabel, dias:diasIt,
             fleteCfg: it.fleteCfg||{modo:'sin'},
-            desde:it.desde||'', hasta:it.hasta||'', rango:textoFechasExtra(it)};
+            desde:it.desde||'', hasta:it.hasta||'', rango:textoFechasExtra(it),
+            // Se llevan también al presupuesto guardado (window._cot.equiposExtra, ver más
+            // abajo) para que al reabrirlo (verDetallePresup) se recupere igual. Mateo,
+            // 29/12/26.
+            paqOn: it.paqOn||false, paqDias: it.paqDias||[], paqOtro: it.paqOtro||''};
   });
   const equiposExtraTotal = equiposExtra.reduce((s,x)=>s+x.base,0);
   // El flete PROPIO de cada equipo adicional (ver fleteValorExtra) — reemplaza al viejo
@@ -10742,8 +10841,11 @@ function cotizar(){
   const clNombre=cotCliente?cotCliente.nombre:'';
   const paqDias = paquetesCotDias();
   // Los paquetes son alternativas por definición (el cliente elige uno): nunca
-  // llevan total combinado, aunque el casillero de alternativas esté sin tildar.
-  const sinTotal = document.getElementById('cot-sin-total-check').checked || paqDias.length>0;
+  // llevan total combinado, aunque el casillero de alternativas esté sin tildar. Mismo
+  // criterio si el que tiene paquetes es un equipo ADICIONAL (ver paquetesDiasExtra):
+  // no se puede sumar un equipo con varias alternativas de días a un total combinado.
+  const algunExtraConPaquetes = cotEquiposExtra.some(it=>paquetesDiasExtra(it).length>0);
+  const sinTotal = document.getElementById('cot-sin-total-check').checked || paqDias.length>0 || algunExtraConPaquetes;
   const mostrarIva = document.getElementById('cot-mostrar-iva-check').checked;
   // Opcional, para el PDF nada más (ver generarPDF): precio final con IVA incluido, sin
   // la aclaración de "PRECIOS MAS IVA" abajo. No toca la pantalla ni el texto de WhatsApp.
@@ -10771,17 +10873,32 @@ function cotizar(){
   // copiar()/generarPDF()/historial usen los mismos valores sin depender de que los
   // campos del formulario sigan disponibles después.
   //
-  // Una opción es una de estas dos cosas:
-  //  · un PAQUETE: el mismo equipo por distintos períodos (1 día / 1 semana / 1 mes),
-  //  · otro EQUIPO, cada uno con su propio período.
-  // Si hay paquetes tildados mandan ellos, y el período suelto de arriba no se usa.
+  // Una opción es una de estas tres cosas:
+  //  · un PAQUETE del equipo principal: el mismo equipo por distintos períodos,
+  //  · otro EQUIPO, con su propio período,
+  //  · un PAQUETE de un equipo adicional: ESE equipo por distintos períodos (Mateo,
+  //    29/12/26) — se expande en una alternativa por cada día tildado, con el mismo
+  //    flete ya calculado para ese equipo (el flete no depende de cuántos días se cotiza).
+  // Si hay paquetes tildados (del principal o de un adicional) mandan ellos, y el
+  // período suelto de ese equipo no se usa.
+  const extrasParaAlternativas = cotEquiposExtra.flatMap((itRaw, idx)=>{
+    const paqD = paquetesDiasExtra(itRaw);
+    if(!paqD.length) return [extrasConFlete[idx]];
+    const fv = fleteValorExtra(itRaw);
+    return paqD.map(d=>{
+      const r=calcBasePorTipo(itRaw.tipo, d, tarifaClasicaCot());
+      if(r.hayMes) document.getElementById('warn-mes').style.display='block';
+      return {tipo:itRaw.tipo, nombre:r.nombre, base:r.base, perLabel:r.perLabel, dias:d,
+              fleteCfg: itRaw.fleteCfg||{modo:'sin'}, rango:textoFechasExtra(itRaw), ...fv};
+    });
+  });
   const opcionesBase = paqDias.length
     ? paqDias.map(d=>{
         const r=calcBasePorTipo(tipo, d, tarifaClasicaCot());
         if(r.hayMes) document.getElementById('warn-mes').style.display='block';
         return {tipo, nombre:r.nombre, base:r.base, perLabel:r.perLabel, dias:d};
-      }).concat(extrasConFlete)
-    : [{tipo, nombre:p.nombre, base, perLabel, dias}, ...extrasConFlete];
+      }).concat(extrasParaAlternativas)
+    : [{tipo, nombre:p.nombre, base, perLabel, dias}, ...extrasParaAlternativas];
   // Mateo, 17/12/26: cada EQUIPO adicional ya trae su propio flete calculado
   // (extrasConFlete, campo .val/.label) — un paquete o el equipo principal, en cambio,
   // usan el flete de arriba (fVal), con el ajuste por peso de fleteParaEquipoSinTotal.
@@ -16305,7 +16422,11 @@ async function enviarMailClienteAutomatico(btnEl){
     }
   }catch(e){ /* sin el PDF no se corta el envío — se manda igual, sin ese adjunto */ }
   const asunto = 'Tu equipo está en camino — Rentaz S.A.';
-  const mailHtml = `<!DOCTYPE html><html><head><meta charset="UTF-8"></head>
+  // Función en vez de template fijo: el mail al contacto adicional (ver más abajo,
+  // a.contactoExtraEmail) reusa el mismo cuerpo, cambiando solo a quién saluda — sin
+  // nombre si no se cargó "Quién solicita el alquiler" para ese alquiler. Mateo,
+  // 29/12/26: nunca en copia (CC) con el cliente, para que ninguno vea al otro.
+  const armarMailHtml = saludoNombre => `<!DOCTYPE html><html><head><meta charset="UTF-8"></head>
   <body style="margin:0;padding:0;background:#efece6;font-family:Arial,sans-serif;">
     <div style="max-width:600px;margin:0 auto;background:#fff;border-radius:10px;overflow:hidden;">
       <div style="padding:12px;background:#000;text-align:center;"><img src="${logoSrc}" height="70" style="display:block;margin:0 auto;border:0;outline:none"></div>
@@ -16314,7 +16435,7 @@ async function enviarMailClienteAutomatico(btnEl){
         <div style="font-size:17px;font-weight:700;margin-top:6px;letter-spacing:.4px">TU MÁQUINA ESTÁ EN CAMINO</div>
       </div>
       <div style="padding:26px 28px 10px;">
-        <p style="font-size:14px;margin:0">Hola <b>${cl.nombre}</b>,</p>
+        <p style="font-size:14px;margin:0">Hola${saludoNombre?` <b>${saludoNombre}</b>`:''},</p>
         <p style="font-size:14px;margin:8px 0 0">Te compartimos los datos de tu equipo y cómo sale del depósito:</p>
         <div style="background:#f7f6f3;border-radius:8px;padding:14px 18px;margin:16px 0 20px;font-size:13.5px;line-height:1.9;color:#333">
           <div><b>Equipo:</b> ${a.equipoNombre}</div>
@@ -16332,6 +16453,7 @@ async function enviarMailClienteAutomatico(btnEl){
       <div style="text-align:center;font-size:10.5px;color:#999;padding:16px;background:#fafafa">Rentaz S.A. · Conscripto Zurbriggen 785, Rafaela, Santa Fe · Tel: 3492-693524</div>
     </div>
   </body></html>`;
+  const mailHtml = armarMailHtml(cl.nombre);
 
   // El Authorization va con el token de la sesión REAL de quien está usando la
   // app (no la clave pública sb_publishable, que ve cualquiera que abra "Ver
@@ -16379,7 +16501,38 @@ async function enviarMailClienteAutomatico(btnEl){
     fotos: fotos.length, enviadoPor: nombreQuienManda || firmaNombre
   });
   const avisoCopia = copias.length ? ` (con copia a ${copias.join(', ')})` : '';
-  alert(`Listo. El mail con ${fotos.length} foto${fotos.length!==1?'s':''} se mandó a ${cl.email}${avisoCopia}.`);
+  // Mail APARTE al contacto adicional del alquiler (a.contactoExtraEmail) — nunca en
+  // copia con el cliente, para que ninguno de los dos vea la dirección del otro ni
+  // sepa que se mandó otro mail. Mateo, 29/12/26: queda solo en este alquiler, nunca
+  // en la ficha del cliente, así no se arrastra a otros contratos de esa empresa. Si
+  // este envío falla, no se deshace el mail al cliente, que ya se mandó bien.
+  let avisoContacto = '';
+  if(a.contactoExtraEmail){
+    try{
+      const respContacto = await fetch(`${SB_URL}/functions/v1/enviar-mail-cliente`, {
+        method:'POST',
+        headers:{'Content-Type':'application/json', 'Authorization':'Bearer '+(sbSesion?.access_token||SB_KEY), 'apikey':SB_KEY},
+        body: JSON.stringify({
+          to: a.contactoExtraEmail,
+          cc: [],
+          subject: asunto,
+          html: armarMailHtml(a.solicitante ? a.solicitante.trim() : ''),
+          attachments: [
+            ...(logoAdjunto?[logoAdjunto]:[]),
+            ...fotos.map(f=>({filename:f.filename, contentBase64:f.contentBase64, contentType:f.contentType, cid:f.cid})),
+            ...(pdfFlotaAdjunto?[pdfFlotaAdjunto]:[])
+          ]
+        })
+      });
+      const outContacto = await respContacto.json().catch(()=>({}));
+      avisoContacto = (!respContacto.ok || outContacto.error)
+        ? `\n\n⚠️ No se pudo mandar el mail aparte al contacto adicional (${a.contactoExtraEmail}): ${outContacto.error || 'Error del servidor ('+respContacto.status+')'}.`
+        : `\n\nTambién se mandó, aparte, al contacto adicional: ${a.contactoExtraEmail}.`;
+    }catch(e){
+      avisoContacto = `\n\n⚠️ No se pudo conectar para mandarle el mail aparte al contacto adicional (${a.contactoExtraEmail}).`;
+    }
+  }
+  alert(`Listo. El mail con ${fotos.length} foto${fotos.length!==1?'s':''} se mandó a ${cl.email}${avisoCopia}.${avisoContacto}`);
   // El cartel "Falta mandar fotos y mail" del Inicio y el aviso de esta misma
   // pantalla (ver renderContratoChecklist) miran MAILS_ENVIADOS: refrescar los dos
   // acá para que el envío recién hecho se refleje sin tener que salir y volver a entrar.
@@ -17209,7 +17362,10 @@ function cargarPresupuestoEnCotizador(c, presupId){
     desde:x.desde||'', hasta:x.hasta||'',
     // Si el presupuesto es viejo (antes del 17/12/26, con el "Flete 2" compartido en
     // vez del flete propio por equipo), se migra acá para no perder ese dato al reabrir.
-    fleteCfg: x.fleteCfg ? {...x.fleteCfg} : migrarFleteCfgViejo(x, c)}));
+    fleteCfg: x.fleteCfg ? {...x.fleteCfg} : migrarFleteCfgViejo(x, c),
+    // Paquetes propios de este equipo (Mateo, 29/12/26) — x.paqDias viene sin repetidos,
+    // pero se copia el array para no compartir referencia con el presupuesto guardado.
+    paqOn: x.paqOn||false, paqDias: (x.paqDias||[]).slice(), paqOtro: x.paqOtro||''}));
   // El tilde de días sueltos se recupera para que el presupuesto se vuelva a armar igual.
   const chkClasica = document.getElementById('cot-tarifa-clasica');
   if(chkClasica) chkClasica.checked = !!c.tarifaClasica;
@@ -18467,6 +18623,7 @@ function abrirModalAlq(){
   document.getElementById('alq-per-horas-bloque').style.display='none';
   document.getElementById('alq-obs').value='';
   document.getElementById('alq-solicitante').value='';
+  document.getElementById('alq-contacto-mail').value='';
   document.getElementById('alq-hora-entrega').value='08:00';
   document.getElementById('alq-hora-retiro').value='08:00';
   document.getElementById('alq-abierto').checked=false;
@@ -19645,6 +19802,7 @@ async function guardarAlq(){
   const sinFactura = document.getElementById('alq-sin-factura').checked;
   const obs = document.getElementById('alq-obs').value.trim();
   const solicitante = document.getElementById('alq-solicitante').value.trim();
+  const contactoExtraEmail = document.getElementById('alq-contacto-mail').value.trim().toLowerCase();
   const grupoId = filas.length>1 ? Date.now() : null;
   const hoy=hoyISO();
   const modoHoras = alqPerModo==='horas';
@@ -19791,6 +19949,7 @@ async function guardarAlq(){
       sinFactura,
       obs,
       solicitante,
+      contactoExtraEmail,
       localidad: rowLocalidad,
       activo:true,
       horaEntrega, horaRetiro, fechaRetiro, abierto,
@@ -20075,6 +20234,7 @@ function editarAlq(id){
 
   document.getElementById('alq-obs').value = primero.obs||'';
   document.getElementById('alq-solicitante').value = primero.solicitante||'';
+  document.getElementById('alq-contacto-mail').value = primero.contactoExtraEmail||'';
   calcTotalAlq();
   actualizarDisponibilidadAlq();
   // Recién acá está cargada la localidad: sin esto, el aviso de salidas pisadas se
@@ -20348,6 +20508,7 @@ ${a.precio?fila('Alquiler', fmt(a.precio)+(detalleSinEquipo?`<div style="font-we
 
       `}
     ${a.solicitante?fila('Solicitado por', a.solicitante):''}
+    ${a.contactoExtraEmail?fila('Mail contacto adicional (salida)', a.contactoExtraEmail):''}
   `;
 }
 
@@ -24971,6 +25132,17 @@ function chunkEnMesInicio(chunk, rangoInicio, rangoFin){
 let repPeriodo = 30;      // 15 | 30 | 60 | 90 | 0 = todo
 
 function repRango(){
+  // Clientes y Fletes miran MES CALENDARIO (navegable con repMesCal), no una ventana
+  // de días hacia atrás: "últimos 30 días" mezclaba parte de dos meses y no daba la
+  // info real de cada mes. Mateo, 28/12/26.
+  if(repTab==='ventas' || repTab==='fletes'){
+    const [y,m] = repMesCal.split('-').map(Number);
+    const desde = `${y}-${String(m).padStart(2,'0')}-01`;
+    const ultimoDiaMes = new Date(y, m, 0).getDate();
+    const hastaMes = `${y}-${String(m).padStart(2,'0')}-${String(ultimoDiaMes).padStart(2,'0')}`;
+    const hoy = hoyISO();
+    return { desde, hasta: hastaMes < hoy ? hastaMes : hoy };
+  }
   if(!repPeriodo) return null;                    // "Todo": sin filtro
   // fechaISOLocal y no toISOString: este último devuelve la fecha en UTC, y acá son
   // UTC-3. Entre las 21:00 y la medianoche daba la fecha de mañana, y la ventana de
@@ -25028,10 +25200,11 @@ function repTextoRango(){
 
 function renderReportes(){
   const cont=document.getElementById('rep-cont');
-  // Máquinas se mira por mes de facturación, no por ventana de días: se le
-  // esconde el selector de arriba para que no queden dos controles peleando
-  // por lo mismo. Tiene su propio navegador de meses adentro.
-  const usaPeriodo = repTab !== 'maquinas';
+  // Máquinas, Clientes y Fletes se miran por mes calendario navegable, no por
+  // ventana de días: se les esconde el selector de arriba para que no queden dos
+  // controles peleando por lo mismo. Cada una tiene su propio navegador de mes
+  // adentro (repNavMesHTML/repMesCal, compartido entre las tres).
+  const usaPeriodo = repTab !== 'maquinas' && repTab !== 'ventas' && repTab !== 'fletes';
   ['rep-periodos','rep-rango-txt'].forEach(id=>{
     const el = document.getElementById(id);
     if(el) el.parentElement.style.display = '';
@@ -25103,17 +25276,31 @@ function renderRepMails(){
   }).join('');
 }
 let repMaquinasVista='mensual'; // 'mensual' | 'total'
-let repMaquinasMes=hoyISO().slice(0,7); // YYYY-MM
+// Mes calendario elegido — compartido entre Máquinas, Clientes y Fletes, que ahora
+// se miran los tres por mes navegable (antes Clientes/Fletes usaban la ventana de
+// días de más arriba, que mezclaba parte de dos meses. Mateo, 28/12/26: "quiero la
+// info real de cada mes").
+let repMesCal=hoyISO().slice(0,7); // YYYY-MM
 let repMaquinasModo='prorrateado'; // 'prorrateado' | 'inicio'
 let repMaquinasFilasPorGrupo={}; // {[grupoKey]: [{a, dias, monto}, ...]} — se recalcula en cada render, para el drill-down
 
 function repMaquinasSetVista(v){ repMaquinasVista=v; renderReportes(); }
 function repMaquinasSetModo(m){ repMaquinasModo=m; renderReportes(); }
-function repMaquinasNavMes(delta){
-  const [y,m]=repMaquinasMes.split('-').map(Number);
+function repNavMes(delta){
+  const [y,m]=repMesCal.split('-').map(Number);
   const d=new Date(y, m-1+delta, 1);
-  repMaquinasMes=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+  repMesCal=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
   renderReportes();
+}
+function repNavMesHTML(){
+  const MESES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+  const [yy,mm] = repMesCal.split('-').map(Number);
+  const tituloMes = `${MESES[mm-1]} ${yy}`;
+  return `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:.9rem">
+      <button onclick="repNavMes(-1)" class="btn-lim" style="padding:7px 14px;width:auto">◀</button>
+      <div style="font-weight:700;color:var(--txt);font-size:1rem;letter-spacing:-.02em">${tituloMes}</div>
+      <button onclick="repNavMes(1)" class="btn-lim" style="padding:7px 14px;width:auto">▶</button>
+    </div>`;
 }
 
 // Cantidad de días de un alquiler (a) que caen dentro del rango [rangoInicio, rangoFin] (strings YYYY-MM-DD)
@@ -25217,7 +25404,7 @@ function renderRepMaquinas(){
   // el 28 de agosto pero se facturó en septiembre tiene que contar entero en
   // septiembre, para que este número cuadre con lo que efectivamente facturaste.
   // Repartirlo por días daría un número que no coincide con ninguna factura.
-  const mesElegido = repMaquinasMes;
+  const mesElegido = repMesCal;
   const mesDelChunk = (chunk, a) => chunk.mes ? chunk.mes : String(a.inicio||'').slice(0,7);
 
   const porGrupo={};
@@ -25333,12 +25520,8 @@ function renderRepMaquinas(){
   const MESES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
   const [yy,mm] = mesElegido.split('-').map(Number);
   const tituloMes = `${MESES[mm-1]} ${yy}`;
-  const nav = `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:.9rem">
-      <button onclick="repMaquinasNavMes(-1)" class="btn-lim" style="padding:7px 14px;width:auto">◀</button>
-      <div style="font-weight:700;color:var(--txt);font-size:1rem;letter-spacing:-.02em">${tituloMes}</div>
-      <button onclick="repMaquinasNavMes(1)" class="btn-lim" style="padding:7px 14px;width:auto">▶</button>
-    </div>
-    <div style="font-size:.72rem;color:var(--txt3);margin:-.5rem 0 .8rem">Contado por mes de facturación: cada alquiler entra entero en el mes en que se facturó.</div>`;
+  const nav = repNavMesHTML() +
+    `<div style="font-size:.72rem;color:var(--txt3);margin:-.5rem 0 .8rem">Contado por mes de facturación: cada alquiler entra entero en el mes en que se facturó.</div>`;
 
   if(!stats.length) return nav + `<p style="color:var(--txt3);font-size:.85rem;text-align:center;margin-top:2rem">Ninguna máquina facturó en ${tituloMes}.</p>`;
 
@@ -25532,6 +25715,7 @@ function renderRepVentas(){
   // esté dentro de ese período o no. Por eso tiene su propia función, separada del
   // ranking por facturación/cantidad de acá abajo (que sí respeta el período).
   if(repClientesOrden==='inactividad') return renderRepClientesInactividad();
+  const nav = repNavMesHTML();
   const rango = repRango();
   const porCliente={};
   // Se guarda qué alquiler aportó cuánto, para poder abrir el renglón y ver de dónde
@@ -25557,29 +25741,25 @@ function renderRepVentas(){
       ? (b.cantidad-a.cantidad || b.total-a.total)
       : (b.total-a.total || b.cantidad-a.cantidad));
 
-  if(!lista.length) return orden + `<p style="color:var(--txt3);font-size:.85rem;text-align:center;margin-top:2rem">No hubo alquileres en ${repPeriodo? 'los últimos '+repPeriodo+' días' : 'el historial'}.</p>`;
+  if(!lista.length) return nav + orden + `<p style="color:var(--txt3);font-size:.85rem;text-align:center;margin-top:2rem">No hubo alquileres en ${mesLabel(repMesCal).toLowerCase()}.</p>`;
 
   const granTotal=lista.reduce((s,x)=>s+x.total,0);
   const totalAlq=lista.reduce((s,x)=>s+x.cantidad,0);
 
   /* Alquileres que todavía no arrancaron pero ya cuentan acá (están cargados y
-     marcados como facturados o "sin factura"). Es la explicación de algo que
-     desconcierta: con "Todo" aparecen más alquileres que con "15 días", porque una
-     ventana de días hacia atrás no puede incluir algo que todavía no pasó. Sin este
-     aviso parece que el filtro los está borrando. */
+     marcados como facturados o "sin factura"). Puede pasar si se navegó a un mes
+     que todavía no terminó, o a uno futuro: sin este aviso parece que el total
+     incluye algo que no debería. */
   const hoyRep = hoyISO();
-  const futuros = !repPeriodo
-    ? Object.values(repClientesDetalle).flat().filter(x=>x.a.inicio && x.a.inicio > hoyRep)
-    : [];
+  const futuros = Object.values(repClientesDetalle).flat().filter(x=>x.a.inicio && x.a.inicio > hoyRep);
   const avisoFuturos = futuros.length
     ? `<div style="background:rgba(229,168,59,.14);border-left:3px solid #e5a83b;border-radius:0 8px 8px 0;padding:8px 12px;margin-bottom:.8rem;font-size:.79rem;color:#8a6216;line-height:1.5">
          Incluye <b>${futuros.length} alquiler${futuros.length!==1?'es':''} que todavía no arrancó${futuros.length!==1?'n':''}</b>
          (${futuros.slice(0,3).map(x=>x.a.cliente+' · '+x.a.inicio.split('-').reverse().join('/')).join(' · ')}${futuros.length>3?' y más':''}).
-         Por eso con "Todo" ves más alquileres que eligiendo una cantidad de días: una ventana hacia atrás no alcanza a lo que todavía no pasó.
        </div>`
     : '';
 
-  return orden + avisoFuturos +
+  return nav + orden + avisoFuturos +
     `<div style="margin-bottom:.8rem;font-size:.85rem;color:var(--txt2)">
       <b style="color:var(--txt);font-size:1.05rem">${fmt(granTotal)}</b> ·
       ${totalAlq} alquiler${totalAlq!==1?'es':''} · ${lista.length} cliente${lista.length!==1?'s':''}
@@ -25726,6 +25906,7 @@ function fleteEventos(a){
 }
 
 function renderRepFletes(){
+  const nav = repNavMesHTML();
   const rango = repRango();
   const conFlete=alquileresParaReporteFletes();
   const porMes={};
@@ -25748,10 +25929,10 @@ function renderRepFletes(){
       f.km += ev.km||0;
     });
   });
-  if(!huboAlgo) return `<p style="color:var(--txt3);font-size:.85rem;text-align:center;margin-top:2rem">No hubo fletes en ${repPeriodo? 'los últimos '+repPeriodo+' días' : 'el historial'}.</p>`;
+  if(!huboAlgo) return nav + `<p style="color:var(--txt3);font-size:.85rem;text-align:center;margin-top:2rem">No hubo fletes en ${mesLabel(repMesCal).toLowerCase()}.</p>`;
   const meses=Object.keys(porMes).sort().reverse(); // más reciente primero
   const esc=s=>String(s).replace(/'/g,"\\'").replace(/"/g,'&quot;');
-  return meses.map(mes=>{
+  return nav + meses.map(mes=>{
     const fleteros=Object.values(porMes[mes]).sort((a,b)=>b.monto-a.monto);
     const totalMes=fleteros.reduce((s,x)=>s+x.monto,0);
     return `<div style="margin:1.1rem 0 .5rem;padding-bottom:5px;border-bottom:1px solid var(--border2);display:flex;justify-content:space-between;align-items:baseline">
