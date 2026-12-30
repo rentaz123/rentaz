@@ -8209,6 +8209,10 @@ function fTransportistaDelFormularioAlq(){
 function textoSalidasQuePisan(fecha, hora, lista, localidad, transportista, modo){
   if(!lista.length) return '';
   const fD=str=>{const[,m,d]=String(str).split('-');return`${d}/${m}`;};
+  // Todavía no se cargó el destino de ESTE alquiler (el campo viene más abajo en el
+  // formulario): no corresponde afirmar "son destinos distintos" sin saberlo — eso es
+  // tan falso como afirmar que van juntos. Mateo, 30/12/26.
+  const sinDestinoTodavia = !String(localidad||'').trim();
   const mismoDest = mismoDestinoQueSalidas(localidad, lista);
   const mismoFletero = mismoDest && mismoFleteroQueSalidas(transportista, lista);
   const det = lista.map(a=>`${a.equipoNombre||'equipo'} — ${a.cliente}${a.localidad?' ('+a.localidad+')':''}${a.fTransportista&&a.fTransportista!=='Sin flete'?' · '+a.fTransportista:''} a las ${horaAvisoEntrega(a)}`);
@@ -8216,7 +8220,9 @@ function textoSalidasQuePisan(fecha, hora, lista, localidad, transportista, modo
     const cab = lista.length===1
       ? `Ya hay otro alquiler que sale el ${fD(fecha)} a esa misma hora:`
       : `Ya hay ${lista.length} alquileres que salen el ${fD(fecha)} a esa misma hora:`;
-    const cierre = mismoFletero
+    const cierre = sinDestinoTodavia
+      ? `\n\nTodavía no cargaste el destino de este — fijate si coincide con alguno de arriba y si es el mismo fletero, así podés mandarlos juntos.`
+      : mismoFletero
       ? `\n\nVan al mismo destino (${localidad}) con el mismo fletero, así que pueden salir en el mismo viaje. Acordate de cobrar un solo flete si los mandás juntos.`
       : mismoDest
       ? `\n\nVan al mismo destino (${localidad}), pero con un fletero distinto — salen por separado, cada uno con su flete.`
@@ -8226,7 +8232,9 @@ function textoSalidasQuePisan(fecha, hora, lista, localidad, transportista, modo
   const cab = lista.length===1
     ? `Ya hay otro alquiler saliendo el ${fD(fecha)} a esa hora`
     : `Ya hay ${lista.length} alquileres saliendo el ${fD(fecha)} a esa hora`;
-  const cierre = mismoFletero
+  const cierre = sinDestinoTodavia
+    ? ` — todavía no cargaste el destino de este, fijate si coincide.`
+    : mismoFletero
     ? ` — van al mismo destino con el mismo fletero, pueden ir en el mismo viaje (un solo flete).`
     : mismoDest
     ? ` — mismo destino pero fletero distinto, salen por separado.`
@@ -14219,7 +14227,7 @@ function renderAlm(){
     // El camión carga ese día aunque el alquiler arranque después (ver getSalidasDepositoDia).
     getSalidasDepositoDia(f).forEach(a=>{
       const fD = s => { const p=String(s||'').split('-'); return p.length===3?`${p[2]}/${p[1]}`:''; };
-      h+=`<div class="alm-bloque" style="background:var(--bg3);color:#b3791f;border:1px dashed #b3791f" onclick="verDetalleAlq(${a.id})" title="Sale del depósito: ${a.equipoNombre} · ${a.cliente}${a.horaSalidaDeposito?' ('+a.horaSalidaDeposito+')':''} — el alquiler arranca el ${fD(a.inicio)}">Carga ${a.equipoNombre.split(' ')[0]}</div>`;
+      h+=`<div class="alm-bloque" style="background:var(--bg3);color:#b3791f;border:1px dashed #b3791f" onclick="verDetalleAlq(${a.id})" title="Sale del depósito: ${a.equipoNombre} · ${a.cliente}${a.horaSalidaDeposito?' ('+a.horaSalidaDeposito+')':''} — el alquiler arranca el ${fD(a.inicio)}">Carga ${a.equipoNombre.split(' ')[0]} <span style="opacity:.85;font-weight:500">· ${a.cliente.split(' ')[0]}</span></div>`;
     });
     h+='</div>';
   }
