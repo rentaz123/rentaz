@@ -8182,33 +8182,54 @@ function salidasQueSePisan(fecha, hora, excluirIds, alquileresArr){
     return Math.abs(m2-min) < MINUTOS_ENTRE_SALIDAS;
   });
 }
-// Dos salidas al mismo destino no son un problema: van en el mismo viaje.
+// Dos salidas al mismo destino no son un problema POR SÍ SOLO: hace falta además que
+// sea el mismo fletero. Si cada alquiler tiene su propio transportista (uno con Rosso,
+// el otro con Zapater, por decir), salen por separado aunque vayan al mismo lugar.
+// (Mateo, 30/12/26.)
 function mismoDestinoQueSalidas(localidad, lista){
   const L = String(localidad||'').trim().toLowerCase();
   if(!L || !lista.length) return false;
   return lista.every(a=>String(a.localidad||'').trim().toLowerCase()===L);
 }
+function mismoFleteroQueSalidas(transportista, lista){
+  if(!transportista || !lista.length) return false;
+  return lista.every(a=>(a.fTransportista||'Sin flete')===transportista);
+}
+// El transportista elegido hasta ahora en el formulario de alquiler que se está cargando.
+function fTransportistaDelFormularioAlq(){
+  if(typeof alqFleteMode==='undefined' || !alqFleteMode || alqFleteMode==='sin') return 'Sin flete';
+  if(alqFleteMode==='alejandro') return 'Alejandro';
+  if(alqFleteMode==='rosso') return 'Rosso';
+  if(alqFleteMode==='zapater') return 'Zapater';
+  if(alqFleteMode==='otro') return document.getElementById('alq-otro-nombre')?.value.trim() || 'Fletero externo';
+  return 'Sin flete';
+}
 /* El texto del aviso. Devuelve '' si no se pisa nada.
    modo 'corto' para el cartelito del formulario, 'largo' para el cuadro de confirmar. */
-function textoSalidasQuePisan(fecha, hora, lista, localidad, modo){
+function textoSalidasQuePisan(fecha, hora, lista, localidad, transportista, modo){
   if(!lista.length) return '';
   const fD=str=>{const[,m,d]=String(str).split('-');return`${d}/${m}`;};
-  const juntos = mismoDestinoQueSalidas(localidad, lista);
-  const det = lista.map(a=>`${a.equipoNombre||'equipo'} — ${a.cliente}${a.localidad?' ('+a.localidad+')':''} a las ${horaAvisoEntrega(a)}`);
+  const mismoDest = mismoDestinoQueSalidas(localidad, lista);
+  const mismoFletero = mismoDest && mismoFleteroQueSalidas(transportista, lista);
+  const det = lista.map(a=>`${a.equipoNombre||'equipo'} — ${a.cliente}${a.localidad?' ('+a.localidad+')':''}${a.fTransportista&&a.fTransportista!=='Sin flete'?' · '+a.fTransportista:''} a las ${horaAvisoEntrega(a)}`);
   if(modo==='largo'){
     const cab = lista.length===1
       ? `Ya hay otro alquiler que sale el ${fD(fecha)} a esa misma hora:`
       : `Ya hay ${lista.length} alquileres que salen el ${fD(fecha)} a esa misma hora:`;
-    const cierre = juntos
-      ? `\n\nVan al mismo destino (${localidad}), así que pueden salir en el mismo viaje. Acordate de cobrar un solo flete si los mandás juntos.`
+    const cierre = mismoFletero
+      ? `\n\nVan al mismo destino (${localidad}) con el mismo fletero, así que pueden salir en el mismo viaje. Acordate de cobrar un solo flete si los mandás juntos.`
+      : mismoDest
+      ? `\n\nVan al mismo destino (${localidad}), pero con un fletero distinto — salen por separado, cada uno con su flete.`
       : `\n\nSon destinos distintos: el camión no puede estar en los dos lugares a la vez. Conviene correr una de las dos horas.`;
     return `${cab}\n\n• ${det.join('\n• ')}${cierre}`;
   }
   const cab = lista.length===1
     ? `Ya hay otro alquiler saliendo el ${fD(fecha)} a esa hora`
     : `Ya hay ${lista.length} alquileres saliendo el ${fD(fecha)} a esa hora`;
-  const cierre = juntos
-    ? ` — van al mismo destino, pueden ir en el mismo viaje (un solo flete).`
+  const cierre = mismoFletero
+    ? ` — van al mismo destino con el mismo fletero, pueden ir en el mismo viaje (un solo flete).`
+    : mismoDest
+    ? ` — mismo destino pero fletero distinto, salen por separado.`
     : ` — son destinos distintos, el camión no puede estar en los dos lados.`;
   return `${cab}: ${det.join(' · ')}${cierre}`;
 }
@@ -18550,14 +18571,15 @@ function avisoPisaSalida(){
   const lista = salidasQueSePisan(fecha, hora, alqEditandoIds);
   if(!lista.length){ el.style.display='none'; el.innerHTML=''; return; }
   const localidad = document.getElementById('alq-localidad')?.value.trim() || '';
-  const juntos = mismoDestinoQueSalidas(localidad, lista);
-  // Mismo destino es un dato útil, no un problema: va en azul, no en naranja.
+  const transportista = fTransportistaDelFormularioAlq();
+  const juntos = mismoDestinoQueSalidas(localidad, lista) && mismoFleteroQueSalidas(transportista, lista);
+  // Mismo destino Y mismo fletero es un dato útil, no un problema: va en azul, no en naranja.
   const color = juntos ? '#0277bd' : '#b3791f';
   el.style.display='block';
   el.style.background = color+'14';
   el.style.border = '1px solid '+color+'55';
   el.style.color = color;
-  el.innerHTML = (juntos?'':'⚠️ ') + textoSalidasQuePisan(fecha, hora, lista, localidad, 'corto');
+  el.innerHTML = (juntos?'':'⚠️ ') + textoSalidasQuePisan(fecha, hora, lista, localidad, transportista, 'corto');
 }
 
 function abrirModalAlq(){
@@ -19672,8 +19694,9 @@ async function guardarAlq(){
     const salida = salidaDelFormularioAlq();
     const pisan = salidasQueSePisan(salida.fecha, salida.hora, alqEditandoIds);
     if(pisan.length){
-      const juntos = mismoDestinoQueSalidas(localidad, pisan);
-      const txt = textoSalidasQuePisan(salida.fecha, salida.hora, pisan, localidad, 'largo');
+      const transportistaActual = fTransportistaDelFormularioAlq();
+      const juntos = mismoDestinoQueSalidas(localidad, pisan) && mismoFleteroQueSalidas(transportistaActual, pisan);
+      const txt = textoSalidasQuePisan(salida.fecha, salida.hora, pisan, localidad, transportistaActual, 'largo');
       const ok = await confirmSiNo(
         `${txt}\n\n¿Lo guardás con esta hora igual?`,
         {si: juntos ? 'Salen juntos, guardar' : 'Guardar igual', no:'Volver y cambiar la hora'}
